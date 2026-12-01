@@ -92,6 +92,16 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
     @Value("${transport.tcp.disconnect_inactivity_delay_ms:5000}")
     private long disconnectInactivityDelayMs;
 
+    /**
+     * CLIENT 会话兜底扫描周期（秒），0 或负数关闭。
+     * <p>
+     * 设备会话可能因分片判定抖动（设备被判定归另一节点，而该节点从不主动扫描）、鉴权失败后不再排重连
+     * 等原因永久缺失，且没有任何事件能再触发建连。这里按固定周期把"本节点负责、无活会话、无待执行
+     * 重连"的 CLIENT 设备重新拨号，保证断链能自愈。
+     */
+    @Value("${transport.tcp.client_session_watchdog_interval_sec:60}")
+    private long clientSessionWatchdogIntervalSec;
+
     /** 待生效的"断开即非活跃"任务，按设备存；设备重连时取消。 */
     private final Map<DeviceId, ScheduledFuture<?>> pendingDisconnectInactivity = new ConcurrentHashMap<>();
 
@@ -147,6 +157,47 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
                     }));
             nextBatchExists = response.getHasNextPage();
             batchIndex++;
+        }
+        scheduleClientSessionWatchdog();
+    }
+
+    private void scheduleClientSessionWatchdog() {
+        if (clientSessionWatchdogIntervalSec <= 0) {
+            log.info("TCP CLIENT session watchdog disabled");
+            return;
+        }
+        scheduler.scheduleWithFixedDelay(this::watchClientSessions,
+                clientSessionWatchdogIntervalSec, clientSessionWatchdogIntervalSec, TimeUnit.SECONDS);
+        log.info("TCP CLIENT session watchdog scheduled every {} s", clientSessionWatchdogIntervalSec);
+    }
+
+    /**
+     * 兜底：把本节点负责、但既没有活会话也没有待执行重连任务的 CLIENT 设备重新拨号。
+     * 正常断开会走 {@link #scheduleClientReconnect}，这里是它漏掉时的最后一道保障。
+     */
+    void watchClientSessions() {
+        try {
+            int reestablished = 0;
+            for (DeviceId deviceId : new ArrayList<>(allTcpDeviceIds)) {
+                if (!balancingService.isManagedByCurrentTransport(deviceId.getId())) {
+                    continue;
+                }
+                if (hasLiveClientSession(deviceId) || clientReconnectTasks.containsKey(deviceId)) {
+                    continue;
+                }
+                Device device = protoEntityService.getDeviceById(deviceId);
+                if (device == null || !isClientProfile(device)) {
+                    continue;
+                }
+                log.info("[{}] TCP client watchdog: no live session, re-establishing", deviceId);
+                establishClientDeviceSession(device);
+                reestablished++;
+            }
+            if (reestablished > 0) {
+                log.info("TCP client watchdog re-established {} CLIENT session(s)", reestablished);
+            }
+        } catch (Exception e) {
+            log.warn("TCP client watchdog failed", e);
         }
     }
     private boolean isClientProfile(Device device) {
@@ -350,6 +401,9 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
             return;
         }
         if (!balancingService.isManagedByCurrentTransport(deviceId.getId())) {
+            // 设备被判定归另一节点管：本节点不再重连，交给对方。分片视图不一致时这里会静默丢设备，
+            // 所以留一条日志便于排查；兜底由 {@link #watchClientSessions()} 负责。
+            log.info("[{}] Skip TCP outbound reconnect: device is managed by another transport node", deviceId);
             return;
         }
         Device device = protoEntityService.getDeviceById(deviceId);
