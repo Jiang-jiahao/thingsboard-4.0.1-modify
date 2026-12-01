@@ -224,6 +224,10 @@ transport:
     # TCP 会话断开后延迟多久标为非活跃（毫秒）；0 = 立即上报。
     # 短延迟覆盖闪断重连：窗口内重连会取消这次上报，避免绿点抖动。
     disconnect_inactivity_delay_ms: "${TCP_DISCONNECT_INACTIVITY_DELAY_MS:5000}"
+    # CLIENT 会话兜底扫描周期（秒）；0 或负数关闭。
+    # 只对"本节点负责、无活会话、无待执行重连"的 CLIENT 设备重新拨号，用于兜住事件丢失 /
+    # 鉴权回调失败 / 分区视图抖动等漏建连路径。档案里配了"不重连"或已用尽重连次数的设备不拨。
+    client_session_watchdog_interval_sec: "${TCP_CLIENT_SESSION_WATCHDOG_INTERVAL_SEC:60}"
     server:
       enabled: "${TCP_SERVER_ENABLED:true}"
       # 兜底首帧分帧：正常路径下端口与档案一一对应，首帧直接用该档案的 tcpTransportFramingMode；

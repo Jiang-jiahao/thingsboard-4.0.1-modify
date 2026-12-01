@@ -38,6 +38,7 @@ import com.jnks.iot.server.transport.tcp.service.TcpSourceBindingService;
 import com.jnks.iot.server.common.data.device.profile.TcpTransportConnectMode;
 import com.jnks.iot.server.common.data.device.profile.TcpTransportFramingMode;
 import com.jnks.iot.server.common.data.id.DeviceId;
+import com.jnks.iot.server.common.data.id.DeviceProfileId;
 import com.jnks.iot.server.common.data.plugin.ComponentLifecycleEvent;
 import com.jnks.iot.server.common.data.security.DeviceCredentials;
 import com.jnks.iot.server.common.data.security.DeviceCredentialsType;
@@ -82,6 +83,28 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
     private final Collection<DeviceId> allTcpDeviceIds = new ConcurrentLinkedDeque<>();
     private final Map<DeviceId, AtomicInteger> clientReconnectFailureCount = new ConcurrentHashMap<>();
     private final Map<DeviceId, ScheduledFuture<?>> clientReconnectTasks = new ConcurrentHashMap<>();
+
+    /**
+     * 正在建连（校验凭证 → 拨号 → 等 TCP 激活）的设备及其开始时间。
+     * <p>
+     * 建连成功前会话还没进 {@link #clientSessions}，重连任务也已被取消 —— 若不标记"在途"，
+     * 兜底扫描会把正在拨号的设备再拨一次，最终可能同时存在两条出站连接。
+     */
+    private final Map<DeviceId, Long> clientEstablishInFlight = new ConcurrentHashMap<>();
+    /** 在途标记有效期：超过即视为回调丢失/卡死，允许重新拨号。 */
+    private static final long CLIENT_ESTABLISH_IN_FLIGHT_TIMEOUT_MS = 120_000L;
+
+    /**
+     * 设备的档案与接入模式缓存（只用于兜底扫描）。
+     * <p>
+     * 兜底扫描每轮都会遍历全部 TCP 设备；没有这份缓存时，每台 SERVER 设备每分钟都要发一次
+     * 阻塞式 {@code getDeviceById}。有了它，已知是 SERVER 档案的设备在 TTL 内可以不再查 Core。
+     * 缓存带过期时间，事件丢失时最多 TTL 后也会重新核对一次，不影响自愈。
+     */
+    private final Map<DeviceId, TcpDeviceMode> tcpDeviceModes = new ConcurrentHashMap<>();
+    private static final long TCP_DEVICE_MODE_TTL_MS = 600_000L;
+
+    private record TcpDeviceMode(DeviceProfileId profileId, long verifiedAt) {}
 
     /**
      * TCP 会话断开后延迟多久标为非活跃（毫秒）。0 表示立即上报。
@@ -140,25 +163,33 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
     @AfterStartUp(order = AfterStartUp.AFTER_TRANSPORT_SERVICE)
     public void fetchDevicesAndEstablishClientSessions() {
         log.info("Initializing TCP CLIENT mode device sessions");
-        int batchIndex = 0;
-        int batchSize = 512;
-        boolean nextBatchExists = true;
-        while (nextBatchExists) {
-            TransportProtos.GetTcpDevicesResponseMsg response = protoEntityService.getTcpDevicesIds(batchIndex, batchSize);
-            response.getIdsList().stream()
-                    .map(id -> new DeviceId(UUID.fromString(id)))
-                    .peek(allTcpDeviceIds::add)
-                    .filter(deviceId -> balancingService.isManagedByCurrentTransport(deviceId.getId()))
-                    .map(protoEntityService::getDeviceById)
-                    .forEach(device -> getExecutor().execute(() -> {
-                        if (device != null && isClientProfile(device)) {
-                            establishClientDeviceSession(device);
-                        }
-                    }));
-            nextBatchExists = response.getHasNextPage();
-            batchIndex++;
+        try {
+            int batchIndex = 0;
+            int batchSize = 512;
+            boolean nextBatchExists = true;
+            while (nextBatchExists) {
+                TransportProtos.GetTcpDevicesResponseMsg response = protoEntityService.getTcpDevicesIds(batchIndex, batchSize);
+                response.getIdsList().stream()
+                        .map(id -> new DeviceId(UUID.fromString(id)))
+                        .peek(allTcpDeviceIds::add)
+                        .filter(deviceId -> balancingService.isManagedByCurrentTransport(deviceId.getId()))
+                        .map(protoEntityService::getDeviceById)
+                        .forEach(device -> getExecutor().execute(() -> {
+                            if (device == null) {
+                                return;
+                            }
+                            tcpDeviceModes.put(device.getId(), new TcpDeviceMode(device.getDeviceProfileId(), System.currentTimeMillis()));
+                            if (isClientProfile(device)) {
+                                establishClientDeviceSession(device);
+                            }
+                        }));
+                nextBatchExists = response.getHasNextPage();
+                batchIndex++;
+            }
+        } finally {
+            // 拉取设备失败（Core 暂不可用等）也要启动兜底：已拿到的部分设备仍能继续自愈。
+            scheduleClientSessionWatchdog();
         }
-        scheduleClientSessionWatchdog();
     }
 
     private void scheduleClientSessionWatchdog() {
@@ -174,43 +205,83 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
     /**
      * 兜底：把本节点负责、但既没有活会话也没有待执行重连任务的 CLIENT 设备重新拨号。
      * 正常断开会走 {@link #scheduleClientReconnect}，这里是它漏掉时的最后一道保障。
+     * <p>
+     * 兜底不是推翻档案上的重连策略：档案明确关闭重连、或已用尽配置的重连次数时不再拨号。
      */
     void watchClientSessions() {
-        try {
-            int reestablished = 0;
-            for (DeviceId deviceId : new ArrayList<>(allTcpDeviceIds)) {
+        int reestablished = 0;
+        for (DeviceId deviceId : new ArrayList<>(allTcpDeviceIds)) {
+            try {
                 if (!balancingService.isManagedByCurrentTransport(deviceId.getId())) {
                     continue;
                 }
                 if (hasLiveClientSession(deviceId) || clientReconnectTasks.containsKey(deviceId)) {
                     continue;
                 }
-                Device device = protoEntityService.getDeviceById(deviceId);
-                if (device == null || !isClientProfile(device)) {
+                if (isClientEstablishInFlight(deviceId)) {
                     continue;
+                }
+                // 已知是 SERVER 档案的设备在 TTL 内直接跳过，避免每分钟为它发一次阻塞的 getDeviceById。
+                TcpDeviceMode known = tcpDeviceModes.get(deviceId);
+                if (known != null && System.currentTimeMillis() - known.verifiedAt() < TCP_DEVICE_MODE_TTL_MS) {
+                    TcpDeviceProfileTransportConfiguration knownCfg = tcpConfigOfProfile(known.profileId());
+                    if (knownCfg != null && knownCfg.getTcpTransportConnectMode() != TcpTransportConnectMode.CLIENT) {
+                        continue;
+                    }
+                }
+                Device device = protoEntityService.getDeviceById(deviceId);
+                if (device == null) {
+                    continue;
+                }
+                tcpDeviceModes.put(deviceId, new TcpDeviceMode(device.getDeviceProfileId(), System.currentTimeMillis()));
+                TcpDeviceProfileTransportConfiguration cfg = tcpConfigOfProfile(device.getDeviceProfileId());
+                if (cfg == null || cfg.getTcpTransportConnectMode() != TcpTransportConnectMode.CLIENT) {
+                    continue;
+                }
+                if (cfg.isTcpOutboundReconnectDisabled()) {
+                    continue;
+                }
+                int maxAttempts = cfg.getEffectiveTcpOutboundReconnectMaxAttempts();
+                if (maxAttempts > 0) {
+                    AtomicInteger failures = clientReconnectFailureCount.get(deviceId);
+                    if (failures != null && failures.get() > maxAttempts) {
+                        continue;
+                    }
                 }
                 log.info("[{}] TCP client watchdog: no live session, re-establishing", deviceId);
                 establishClientDeviceSession(device);
                 reestablished++;
+            } catch (Exception e) {
+                // 单台设备的异常不能中断整轮扫描：否则列表靠前的坏设备会让后面的设备永远扫不到。
+                log.warn("[{}] TCP client watchdog failed", deviceId, e);
             }
-            if (reestablished > 0) {
-                log.info("TCP client watchdog re-established {} CLIENT session(s)", reestablished);
-            }
-        } catch (Exception e) {
-            log.warn("TCP client watchdog failed", e);
+        }
+        if (reestablished > 0) {
+            log.info("TCP client watchdog re-established {} CLIENT session(s)", reestablished);
         }
     }
+
     private boolean isClientProfile(Device device) {
-        DeviceProfile profile = deviceProfileCache.get(device.getDeviceProfileId());
-        if (profile == null || profile.getProfileData() == null || profile.getProfileData().getTransportConfiguration() == null) {
-            return false;
+        TcpDeviceProfileTransportConfiguration cfg = tcpConfigOfProfile(device.getDeviceProfileId());
+        return cfg != null && cfg.getTcpTransportConnectMode() == TcpTransportConnectMode.CLIENT;
+    }
+
+    private TcpDeviceProfileTransportConfiguration tcpConfigOfProfile(DeviceProfileId profileId) {
+        if (profileId == null) {
+            return null;
         }
-        var tc = profile.getProfileData().getTransportConfiguration();
-        if (tc instanceof TcpDeviceProfileTransportConfiguration) {
-            TcpDeviceProfileTransportConfiguration tcpCfg = (TcpDeviceProfileTransportConfiguration) tc;
-            return tcpCfg.getTcpTransportConnectMode() == TcpTransportConnectMode.CLIENT;
+        DeviceProfile profile = deviceProfileCache.get(profileId);
+        if (profile == null || profile.getProfileData() == null
+                || !(profile.getProfileData().getTransportConfiguration() instanceof TcpDeviceProfileTransportConfiguration cfg)) {
+            return null;
         }
-        return false;
+        return cfg;
+    }
+
+    private void forgetTcpDeviceProfiles(DeviceProfileId profileId) {
+        if (profileId != null) {
+            tcpDeviceModes.entrySet().removeIf(e -> profileId.equals(e.getValue().profileId()));
+        }
     }
     public TcpDeferredAuthCatalog getDeferredAuthCatalog() {
         return tcpDeferredAuthCatalog;
@@ -278,7 +349,13 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
             return;
         }
         completeSessionRegistration(session, msg);
-        clientSessions.put(session.getDeviceId(), session);
+        TcpDeviceSession previous = clientSessions.put(session.getDeviceId(), session);
+        endClientEstablish(session.getDeviceId());
+        if (previous != null && previous != session) {
+            // 兜底/并发路径可能拨出两条连接：新会话已就绪，旧的必须关掉，不能留下两条出站连接。
+            log.info("[{}] Closing previous client session due to new outbound connection", session.getDeviceId());
+            previous.close();
+        }
         // 重连了：别让上一次断开触发的"延迟非活跃"再把自己标成非活跃。
         cancelDisconnectInactivity(session.getDeviceId());
     }
@@ -306,37 +383,55 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
         if (device == null) {
             return;
         }
-        cancelClientReconnectTask(device.getId());
-        log.info("Establishing TCP CLIENT session for device {}", device.getId());
-        DeviceProfile deviceProfile = deviceProfileCache.get(device.getDeviceProfileId());
-        DeviceCredentials credentials = protoEntityService.getDeviceCredentialsByDeviceId(device.getId());
-        if (credentials.getCredentialsType() != DeviceCredentialsType.ACCESS_TOKEN) {
-            log.warn("[{}] Expected ACCESS_TOKEN credentials", device.getId());
+        if (!beginClientEstablish(device.getId())) {
+            log.debug("[{}] Skip TCP client establishment: another attempt is in flight", device.getId());
             return;
         }
-        TcpDeviceTransportConfiguration deviceCfg = (TcpDeviceTransportConfiguration) device.getDeviceData().getTransportConfiguration();
-        TcpDeviceSession session = new TcpDeviceSession(UUID.randomUUID(), this, true);
-        session.setDeviceProfile(deviceProfile);
-        transportService.process(DeviceTransportType.TCP,
-                TransportProtos.ValidateDeviceTokenRequestMsg.newBuilder().setToken(credentials.getCredentialsId()).build(),
-                new TransportServiceCallback<>() {
-                    @Override
-                    public void onSuccess(ValidateDeviceCredentialsResponse msg) {
-                        if (msg.hasDeviceInfo()) {
-                            session.setDeviceInfo(msg.getDeviceInfo());
-                            session.setDeviceProfile(msg.getDeviceProfile());
-                            session.stashPendingOutboundCredentials(msg);
-                            openOutboundConnection(device.getId(), session, deviceCfg.getHost(), deviceCfg.getPort());
-                        } else {
-                            log.warn("[{}] TCP client auth failed", device.getId());
+        cancelClientReconnectTask(device.getId());
+        log.info("Establishing TCP CLIENT session for device {}", device.getId());
+        try {
+            DeviceProfile deviceProfile = deviceProfileCache.get(device.getDeviceProfileId());
+            DeviceCredentials credentials = protoEntityService.getDeviceCredentialsByDeviceId(device.getId());
+            if (credentials.getCredentialsType() != DeviceCredentialsType.ACCESS_TOKEN) {
+                log.warn("[{}] Expected ACCESS_TOKEN credentials", device.getId());
+                endClientEstablish(device.getId());
+                return;
+            }
+            TcpDeviceTransportConfiguration deviceCfg = (TcpDeviceTransportConfiguration) device.getDeviceData().getTransportConfiguration();
+            TcpDeviceSession session = new TcpDeviceSession(UUID.randomUUID(), this, true);
+            session.setDeviceProfile(deviceProfile);
+            transportService.process(DeviceTransportType.TCP,
+                    TransportProtos.ValidateDeviceTokenRequestMsg.newBuilder().setToken(credentials.getCredentialsId()).build(),
+                    new TransportServiceCallback<>() {
+                        @Override
+                        public void onSuccess(ValidateDeviceCredentialsResponse msg) {
+                            if (msg.hasDeviceInfo()) {
+                                session.setDeviceInfo(msg.getDeviceInfo());
+                                session.setDeviceProfile(msg.getDeviceProfile());
+                                session.stashPendingOutboundCredentials(msg);
+                                try {
+                                    openOutboundConnection(device.getId(), session, deviceCfg.getHost(), deviceCfg.getPort());
+                                } catch (Exception e) {
+                                    // 拨号本身同步抛异常时不会走 onChannelClosed，这里要自己释放"在途"标记。
+                                    log.warn("[{}] Failed to open outbound TCP connection", device.getId(), e);
+                                    endClientEstablish(device.getId());
+                                }
+                            } else {
+                                log.warn("[{}] TCP client auth failed", device.getId());
+                                endClientEstablish(device.getId());
+                            }
                         }
-                    }
-                    @Override
-                    public void onError(Throwable e) {
-                        log.warn("[{}] TCP client auth error", device.getId(), e);
-                        transportService.lifecycleEvent(device.getTenantId(), device.getId(), ComponentLifecycleEvent.STARTED, false, e);
-                    }
-                });
+                        @Override
+                        public void onError(Throwable e) {
+                            log.warn("[{}] TCP client auth error", device.getId(), e);
+                            transportService.lifecycleEvent(device.getTenantId(), device.getId(), ComponentLifecycleEvent.STARTED, false, e);
+                            endClientEstablish(device.getId());
+                        }
+                    });
+        } catch (Exception e) {
+            log.warn("[{}] Failed to establish TCP CLIENT session", device.getId(), e);
+            endClientEstablish(device.getId());
+        }
     }
     private void openOutboundConnection(DeviceId deviceId, TcpDeviceSession session, String host, int port) {
         int readIdleSec = readIdleSecFromProfile(session.getDeviceProfile());
@@ -426,8 +521,8 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
         if (maxAttempts > 0) {
             int n = clientReconnectFailureCount.computeIfAbsent(deviceId, d -> new AtomicInteger(0)).incrementAndGet();
             if (n > maxAttempts) {
+                // 保留计数：兜底扫描据此判断"已按配置放弃"，不能每 60 秒把上限重置掉。
                 log.warn("[{}] TCP outbound reconnect stopped after {} failure(s) (max {})", deviceId, n, maxAttempts);
-                clientReconnectFailureCount.remove(deviceId);
                 return;
             }
         }
@@ -464,6 +559,32 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
                 && current.getChannel() != null && current.getChannel().isActive();
     }
 
+    private boolean isClientEstablishInFlight(DeviceId deviceId) {
+        Long since = clientEstablishInFlight.get(deviceId);
+        return since != null && System.currentTimeMillis() - since < CLIENT_ESTABLISH_IN_FLIGHT_TIMEOUT_MS;
+    }
+
+    /** @return true 表示本次调用获得建连权；false 表示已有建连在途（或刚刚超时重试过）。 */
+    private boolean beginClientEstablish(DeviceId deviceId) {
+        long now = System.currentTimeMillis();
+        Long previous = clientEstablishInFlight.putIfAbsent(deviceId, now);
+        if (previous == null) {
+            return true;
+        }
+        if (now - previous < CLIENT_ESTABLISH_IN_FLIGHT_TIMEOUT_MS) {
+            return false;
+        }
+        clientEstablishInFlight.put(deviceId, now);
+        log.warn("[{}] Previous TCP client establishment did not finish in {} ms, retrying", deviceId, now - previous);
+        return true;
+    }
+
+    private void endClientEstablish(DeviceId deviceId) {
+        if (deviceId != null) {
+            clientEstablishInFlight.remove(deviceId);
+        }
+    }
+
     public void onChannelClosed(TcpDeviceSession session, Throwable cause) {
         if (!session.beginCloseHandling()) {
             return;
@@ -489,6 +610,7 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
         // 断开即（延迟）非活跃：不这么做的话，TCP 断开后绿点要等 Core 的 60s 状态扫描或会话超时才灭。
         scheduleDisconnectInactivity(session);
         if (session.isOutboundClient() && session.getDeviceId() != null) {
+            endClientEstablish(session.getDeviceId());
             scheduleClientReconnect(session.getDeviceId());
         }
     }
@@ -636,6 +758,8 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
         if (p == null || p.getTransportType() != DeviceTransportType.TCP) {
             return;
         }
+        // 档案的接入模式可能改了（SERVER ↔ CLIENT），兜底扫描的档案缓存必须失效。
+        forgetTcpDeviceProfiles(p.getId());
         closeInboundSessionsForDeviceProfile(p);
     }
 
@@ -645,6 +769,11 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
         DeviceTransportType transportType = Optional.ofNullable(device.getDeviceData().getTransportConfiguration())
                 .map(DeviceTransportConfiguration::getType)
                 .orElse(null);
+        if (transportType == DeviceTransportType.TCP) {
+            tcpDeviceModes.put(device.getId(), new TcpDeviceMode(device.getDeviceProfileId(), System.currentTimeMillis()));
+        } else {
+            tcpDeviceModes.remove(device.getId());
+        }
         if (!allTcpDeviceIds.contains(device.getId())) {
             if (transportType != DeviceTransportType.TCP) {
                 return;
@@ -680,6 +809,9 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
             if (balancingService.isManagedByCurrentTransport(deviceId.getId())) {
                 if (!clientSessions.containsKey(deviceId)) {
                     Device device = protoEntityService.getDeviceById(deviceId);
+                    if (device != null) {
+                        tcpDeviceModes.put(deviceId, new TcpDeviceMode(device.getDeviceProfileId(), System.currentTimeMillis()));
+                    }
                     if (device != null && isClientProfile(device)) {
                         establishClientDeviceSession(device);
                     } else {
@@ -691,6 +823,7 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
             }
         }
         allTcpDeviceIds.removeAll(deleted);
+        deleted.forEach(tcpDeviceModes::remove);
     }
     /**
      * 每收到一帧已分帧的业务数据即记活动，与 JSON/模板解析是否成功无关。
