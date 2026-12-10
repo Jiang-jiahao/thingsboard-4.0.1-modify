@@ -5,6 +5,11 @@ services:
   zookeeper:
     restart: always
     image: "zookeeper:3.8.1"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       # 固定宿主端口：UDP transport 改用 host 网络后，容器内直连 127.0.0.1:2181
       # （见 docker/DEPLOY.md「UDP transport 走 host 网络」一节）
@@ -19,6 +24,11 @@ services:
       TZ: Asia/Shanghai
     restart: always
     image: "${DOCKER_REPO}/${JS_EXECUTOR_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     deploy:
       replicas: 10
     env_file:
@@ -118,6 +128,11 @@ services:
   jnks-iot-mqtt-transport1:
     restart: always
     image: "${DOCKER_REPO}/${MQTT_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "1883"
     environment:
@@ -136,6 +151,11 @@ services:
   jnks-iot-mqtt-transport2:
     restart: always
     image: "${DOCKER_REPO}/${MQTT_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "1883"
     environment:
@@ -154,6 +174,11 @@ services:
   jnks-iot-http-transport1:
     restart: always
     image: "${DOCKER_REPO}/${HTTP_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "8081"
     environment:
@@ -172,6 +197,11 @@ services:
   jnks-iot-http-transport2:
     restart: always
     image: "${DOCKER_REPO}/${HTTP_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "8081"
     environment:
@@ -190,6 +220,11 @@ services:
   jnks-iot-coap-transport:
     restart: always
     image: "${DOCKER_REPO}/${COAP_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "5683:5683/udp"
     environment:
@@ -208,6 +243,11 @@ services:
   jnks-iot-lwm2m-transport:
     restart: always
     image: "${DOCKER_REPO}/${LWM2M_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "5685:5685/udp"
       - "5686:5686/udp"
@@ -227,6 +267,11 @@ services:
   jnks-iot-snmp-transport:
     restart: always
     image: "${DOCKER_REPO}/${SNMP_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "1620:1620/udp"
     environment:
@@ -245,6 +290,11 @@ services:
   jnks-iot-tcp-transport1:
     restart: always
     image: "${DOCKER_REPO}/${TCP_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       # 只发临时宿主端口：所有 TCP 实例监听同一容器端口 5683，对外统一由入口网关（nginx-gateway）转发
       - "5683"
@@ -265,6 +315,11 @@ services:
   jnks-iot-tcp-transport2:
     restart: always
     image: "${DOCKER_REPO}/${TCP_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "5683"
       - "8087"
@@ -287,6 +342,11 @@ services:
   jnks-iot-udp-transport1:
     restart: always
     image: "${DOCKER_REPO}/${UDP_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     network_mode: host
     environment:
       TZ: Asia/Shanghai
@@ -314,6 +374,11 @@ services:
   jnks-iot-udp-transport2:
     restart: always
     image: "${DOCKER_REPO}/${UDP_TRANSPORT_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     network_mode: host
     environment:
       TZ: Asia/Shanghai
@@ -341,6 +406,11 @@ services:
       TZ: Asia/Shanghai
     restart: always
     image: "${DOCKER_REPO}/${WEB_UI_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "8080"
   jnks-iot-web-ui2:
@@ -348,11 +418,21 @@ services:
       TZ: Asia/Shanghai
     restart: always
     image: "${DOCKER_REPO}/${WEB_UI_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "8080"
   jnks-iot-vc-executor1:
     restart: always
     image: "${DOCKER_REPO}/${JNKS_IOT_VC_EXECUTOR_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "8081"
     environment:
@@ -371,6 +451,11 @@ services:
   jnks-iot-vc-executor2:
     restart: always
     image: "${DOCKER_REPO}/${JNKS_IOT_VC_EXECUTOR_DOCKER_NAME}:${JNKS_IOT_VERSION}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     ports:
       - "8081"
     environment:
@@ -394,6 +479,11 @@ services:
     environment:
       TZ: Asia/Shanghai
     restart: always
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "30"
     container_name: "${LOAD_BALANCER_NAME}"
     image: "${NGINX_GATEWAY_IMAGE}"
     ports:
