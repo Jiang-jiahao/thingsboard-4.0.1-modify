@@ -633,8 +633,11 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
             return;
         }
         cancelDisconnectInactivity(deviceId);
+        // 上报时带断开时刻：设备若在延迟窗口内重连到其它 transport 节点，
+        // Core 会因该时间早于重连活动时间而丢弃，不会把刚上线的设备误标为非活跃。
+        final long disconnectTs = System.currentTimeMillis();
         if (disconnectInactivityDelayMs <= 0) {
-            transportService.reportDeviceInactivity(tenantId, deviceId);
+            transportService.reportDeviceInactivity(tenantId, deviceId, disconnectTs);
             return;
         }
         ScheduledFuture<?>[] holder = new ScheduledFuture<?>[1];
@@ -643,7 +646,7 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
                 // 只有"这次断开"的任务还在 map 里才上报；重连已把它换掉/取消了就跳过。
                 if (pendingDisconnectInactivity.remove(deviceId, holder[0])) {
                     log.debug("[{}] TCP session disconnected, reporting device inactivity", deviceId);
-                    transportService.reportDeviceInactivity(tenantId, deviceId);
+                    transportService.reportDeviceInactivity(tenantId, deviceId, disconnectTs);
                 }
             } catch (Exception e) {
                 log.warn("[{}] Failed to report TCP disconnect inactivity", deviceId, e);

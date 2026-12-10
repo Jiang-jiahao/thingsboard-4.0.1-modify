@@ -388,6 +388,14 @@ public interface TransportService {
     void reportDeviceInactivity(TenantId tenantId, DeviceId deviceId);
 
     /**
+     * 带断开时刻的非活跃上报。Core 会丢弃早于设备当前活动时间的上报，
+     * 这样设备断开后重连到其它 transport 节点时，旧节点的延迟上报不会把刚上线的设备误标为非活跃。
+     */
+    default void reportDeviceInactivity(TenantId tenantId, DeviceId deviceId, long lastInactivityTime) {
+        reportDeviceInactivity(tenantId, deviceId);
+    }
+
+    /**
      * 向 Core 显式上报一次设备活跃。
      * <p>
      * 用于"没有长会话、也不发 OPEN"的传输（HTTP 被动）：请求成功即算活跃。

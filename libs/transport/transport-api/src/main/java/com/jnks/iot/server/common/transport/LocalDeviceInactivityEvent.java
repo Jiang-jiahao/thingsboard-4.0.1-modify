@@ -17,10 +17,18 @@ public final class LocalDeviceInactivityEvent extends JnksIotApplicationEvent {
     private final TenantId tenantId;
     @Getter
     private final DeviceId deviceId;
+    /** 会话断开时刻；0 表示未知，由 Core 按当前时间处理。 */
+    @Getter
+    private final long lastInactivityTime;
 
     public LocalDeviceInactivityEvent(TenantId tenantId, DeviceId deviceId) {
+        this(tenantId, deviceId, 0L);
+    }
+
+    public LocalDeviceInactivityEvent(TenantId tenantId, DeviceId deviceId, long lastInactivityTime) {
         super(deviceId);
         this.tenantId = tenantId;
         this.deviceId = deviceId;
+        this.lastInactivityTime = lastInactivityTime;
     }
 }

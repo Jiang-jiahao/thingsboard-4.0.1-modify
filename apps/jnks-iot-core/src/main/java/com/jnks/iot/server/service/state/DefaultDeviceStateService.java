@@ -401,6 +401,17 @@ public class DefaultDeviceStateService extends AbstractPartitionBasedService<Dev
 
     @EventListener
     public void onLocalTransportInactivity(LocalDeviceInactivityEvent event) {
+        long reportedTs = event.getLastInactivityTime();
+        if (reportedTs > 0) {
+            // 设备在该断开时刻之后已经重新活动（通常是重连到了其它 transport 节点），这条延迟上报是陈旧的。
+            DeviceStateData stateData = getOrFetchDeviceStateData(event.getDeviceId());
+            DeviceState state = stateData.getState();
+            if (state.isActive() && reportedTs <= state.getLastActivityTime()) {
+                log.debug("[{}][{}] Ignore stale local inactivity [{}] after activity [{}]",
+                        event.getTenantId().getId(), event.getDeviceId().getId(), reportedTs, state.getLastActivityTime());
+                return;
+            }
+        }
         onLastSessionClosed(event.getTenantId(), event.getDeviceId());
     }
 
