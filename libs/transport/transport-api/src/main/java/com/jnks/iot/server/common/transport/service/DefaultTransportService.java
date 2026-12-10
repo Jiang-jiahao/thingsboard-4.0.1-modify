@@ -923,6 +923,11 @@ public class DefaultTransportService extends TransportActivityManager implements
 
     @Override
     public void reportDeviceInactivity(TenantId tenantId, DeviceId deviceId) {
+        reportDeviceInactivity(tenantId, deviceId, getCurrentTimeMillis() + 1);
+    }
+
+    @Override
+    public void reportDeviceInactivity(TenantId tenantId, DeviceId deviceId, long lastInactivityTime) {
         if (tenantId == null || deviceId == null) {
             return;
         }
@@ -932,7 +937,7 @@ public class DefaultTransportService extends TransportActivityManager implements
                         .setTenantIdLSB(tenantId.getId().getLeastSignificantBits())
                         .setDeviceIdMSB(deviceId.getId().getMostSignificantBits())
                         .setDeviceIdLSB(deviceId.getId().getLeastSignificantBits())
-                        .setLastInactivityTime(getCurrentTimeMillis() + 1)
+                        .setLastInactivityTime(lastInactivityTime)
                         .build())
                 .build();
         try {
@@ -942,7 +947,7 @@ public class DefaultTransportService extends TransportActivityManager implements
         }
         // 单体 in-memory 队列在 JVM 退出时会丢掉未消费消息。同进程先同步写设备状态。
         try {
-            eventPublisher.publishEvent(new LocalDeviceInactivityEvent(tenantId, deviceId));
+            eventPublisher.publishEvent(new LocalDeviceInactivityEvent(tenantId, deviceId, lastInactivityTime));
         } catch (Exception e) {
             log.debug("[{}][{}] No local inactivity listener", tenantId, deviceId, e);
         }
