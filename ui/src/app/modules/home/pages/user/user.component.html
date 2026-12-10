@@ -80,6 +80,21 @@
                       [enableFlagsSelect]="true"
                       formControlName="phone">
       </jnks-iot-phone-input>
+      <mat-form-field class="mat-block"
+                      *ngIf="entity?.authority === authority.TENANT_ADMIN && !(currentUserIsSysAdmin$ | async)">
+        <mat-label translate>role.role</mat-label>
+        <mat-select formControlName="roleId" [compareWith]="compareRoles">
+          <mat-option *ngIf="!roleRequired" [value]="null" [disabled]="true">{{ 'role.no-role' | translate }}</mat-option>
+          <mat-option *ngFor="let role of roleOptions" [value]="role.id">
+            {{ role.name }}
+          </mat-option>
+        </mat-select>
+        <mat-error *ngIf="entityForm.get('roleId').hasError('required')">
+          {{ 'role.role-required' | translate }}
+        </mat-error>
+        <mat-hint *ngIf="!roleOptions.length">{{ 'role.no-roles-hint' | translate }}</mat-hint>
+        <mat-hint *ngIf="roleOptions.length" translate>role.role-hint</mat-hint>
+      </mat-form-field>
       <div formGroupName="additionalInfo" class="flex flex-col">
         <mat-form-field class="mat-block">
           <mat-label translate>user.description</mat-label>

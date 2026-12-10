@@ -3,6 +3,7 @@ package com.jnks.iot.server.dao.user;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.jnks.iot.server.common.data.User;
 import com.jnks.iot.server.common.data.id.CustomerId;
+import com.jnks.iot.server.common.data.id.RoleId;
 import com.jnks.iot.server.common.data.id.TenantId;
 import com.jnks.iot.server.common.data.id.TenantProfileId;
 import com.jnks.iot.server.common.data.id.UserCredentialsId;
@@ -56,7 +57,14 @@ public interface UserService extends EntityDaoService {
 
     PageData<User> findUsersByTenantId(TenantId tenantId, PageLink pageLink);
 
+    PageData<User> findTenantUsersWithRole(TenantId tenantId, PageLink pageLink);
+
+    long countUsersByRoleId(TenantId tenantId, RoleId roleId);
+
     PageData<User> findTenantAdmins(TenantId tenantId, PageLink pageLink);
+
+    /** 只取"全权"租户管理员（未绑定角色）。 */
+    PageData<User> findTenantFullAdmins(TenantId tenantId, PageLink pageLink);
 
     PageData<User> findSysAdmins(PageLink pageLink);
 

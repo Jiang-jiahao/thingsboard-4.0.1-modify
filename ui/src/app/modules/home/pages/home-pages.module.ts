@@ -27,6 +27,7 @@ import { EntitiesModule } from '@home/pages/entities/entities.module';
 import { FeaturesModule } from '@home/pages/features/features.module';
 import { NotificationModule } from '@home/pages/notification/notification.module';
 import { AccountModule } from '@home/pages/account/account.module';
+import { RoleModule } from '@home/pages/role/role.module';
 import { ScadaSymbolModule } from '@home/pages/scada-symbol/scada-symbol.module';
 import { GatewaysModule } from '@home/pages/gateways/gateways.module';
 import { MobileModule } from '@home/pages/mobile/mobile.module';
@@ -57,6 +58,7 @@ import { MobileModule } from '@home/pages/mobile/mobile.module';
     AuditLogModule,
     ApiUsageModule,
     GatewaysModule,
+    RoleModule,
     ...(OTA_UI_ENABLED ? [OtaUpdateModule] : []),
     UserModule,
     ...(VERSION_CONTROL_UI_ENABLED ? [VcModule] : []),

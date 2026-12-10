@@ -56,6 +56,7 @@ public class ModelConstants {
     public static final String USER_AUTHORITY_PROPERTY = "authority";
     public static final String USER_FIRST_NAME_PROPERTY = "first_name";
     public static final String USER_LAST_NAME_PROPERTY = "last_name";
+    public static final String USER_ROLE_ID_PROPERTY = "role_id";
     public static final String USER_ADDITIONAL_INFO_PROPERTY = ADDITIONAL_INFO_PROPERTY;
 
     /**
@@ -519,6 +520,15 @@ public class ModelConstants {
     public static final String API_USAGE_STATE_EMAIL_EXEC_COLUMN = "email_exec";
     public static final String API_USAGE_STATE_SMS_EXEC_COLUMN = "sms_exec";
     public static final String API_USAGE_STATE_ALARM_EXEC_COLUMN = "alarm_exec";
+
+    /**
+     * Tenant role constants.
+     */
+    public static final String ROLE_TABLE_NAME = "tenant_role";
+    public static final String ROLE_TENANT_ID_COLUMN = TENANT_ID_PROPERTY;
+    public static final String ROLE_NAME_COLUMN = "name";
+    public static final String ROLE_DESCRIPTION_COLUMN = "description";
+    public static final String ROLE_PERMISSIONS_COLUMN = "permissions";
 
     /**
      * Resource constants.

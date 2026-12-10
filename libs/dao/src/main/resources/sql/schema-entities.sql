@@ -421,8 +421,20 @@ CREATE TABLE IF NOT EXISTS jnks_iot_user (
     first_name varchar(255),
     last_name varchar(255),
     phone varchar(255),
+    role_id uuid,
     tenant_id uuid,
     version BIGINT DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS tenant_role (
+    id uuid NOT NULL CONSTRAINT tenant_role_pkey PRIMARY KEY,
+    created_time bigint NOT NULL,
+    tenant_id uuid,
+    name varchar(255),
+    description varchar,
+    permissions jsonb,
+    version BIGINT DEFAULT 1,
+    CONSTRAINT tenant_role_unq_key UNIQUE (tenant_id, name)
 );
 
 CREATE TABLE IF NOT EXISTS tenant_profile (

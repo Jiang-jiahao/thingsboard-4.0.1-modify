@@ -31,6 +31,8 @@ import { MenuId } from '@core/services/menu.models';
 import { VERSION_CONTROL_UI_ENABLED } from '@shared/models/device.models';
 import { catchError } from 'rxjs/operators';
 import { JsLibraryTableConfigResolver } from '@home/pages/admin/resource/js-library-table-config.resolver';
+import { UsersTableConfigResolver } from '@home/pages/user/users-table-config.resolver';
+import { RolesTableConfigResolver } from '@home/pages/role/roles-table-config.resolver';
 
 export const scadaSymbolResolver: ResolveFn<ScadaSymbolData> =
   (route: ActivatedRouteSnapshot,
@@ -308,6 +310,58 @@ const routes: Routes = [
           breadcrumb: {
             menuId: MenuId.home_settings
           }
+        }
+      },
+      {
+        path: 'users',
+        data: {
+          auth: [Authority.SYS_ADMIN, Authority.TENANT_ADMIN],
+          breadcrumb: {
+            menuId: MenuId.users
+          }
+        },
+        children: [
+          {
+            path: '',
+            component: EntitiesTableComponent,
+            data: {
+              auth: [Authority.SYS_ADMIN, Authority.TENANT_ADMIN],
+              title: 'user.users-manage'
+            },
+            resolve: {
+              entitiesTableConfig: UsersTableConfigResolver
+            }
+          },
+          {
+            path: ':entityId',
+            component: EntityDetailsPageComponent,
+            canDeactivate: [ConfirmOnExitGuard],
+            data: {
+              auth: [Authority.SYS_ADMIN, Authority.TENANT_ADMIN],
+              title: 'user.user',
+              breadcrumb: {
+                labelFunction: entityDetailsPageBreadcrumbLabelFunction,
+                icon: 'account_circle'
+              } as BreadCrumbConfig<EntityDetailsPageComponent>
+            },
+            resolve: {
+              entitiesTableConfig: UsersTableConfigResolver
+            }
+          }
+        ]
+      },
+      {
+        path: 'roles',
+        component: EntitiesTableComponent,
+        data: {
+          auth: [Authority.TENANT_ADMIN],
+          title: 'role.roles',
+          breadcrumb: {
+            menuId: MenuId.roles
+          }
+        },
+        resolve: {
+          entitiesTableConfig: RolesTableConfigResolver
         }
       },
       ...(VERSION_CONTROL_UI_ENABLED ? [

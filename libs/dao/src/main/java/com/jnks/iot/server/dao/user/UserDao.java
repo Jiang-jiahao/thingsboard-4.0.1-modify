@@ -2,6 +2,7 @@ package com.jnks.iot.server.dao.user;
 
 import com.jnks.iot.server.common.data.User;
 import com.jnks.iot.server.common.data.id.CustomerId;
+import com.jnks.iot.server.common.data.id.RoleId;
 import com.jnks.iot.server.common.data.id.TenantId;
 import com.jnks.iot.server.common.data.id.TenantProfileId;
 import com.jnks.iot.server.common.data.page.PageData;
@@ -49,6 +50,10 @@ public interface UserDao extends Dao<User>, TenantEntityDao<User> {
      */
     PageData<User> findByTenantId(UUID tenantId, PageLink pageLink);
 
+    PageData<User> findTenantUsersWithRole(TenantId tenantId, PageLink pageLink);
+
+    long countByTenantIdAndRoleId(TenantId tenantId, RoleId roleId);
+
     /**
      * Find tenant admin users by tenantId and page link.
      *
@@ -57,6 +62,9 @@ public interface UserDao extends Dao<User>, TenantEntityDao<User> {
      * @return the list of user entities
      */
     PageData<User> findTenantAdmins(UUID tenantId, PageLink pageLink);
+
+    /** 只取"全权"租户管理员（未绑定角色）：系统管理员在租户下管理的就是这一类。 */
+    PageData<User> findTenantFullAdmins(UUID tenantId, PageLink pageLink);
 
     /**
      * Find customer users by tenantId, customerId and page link.

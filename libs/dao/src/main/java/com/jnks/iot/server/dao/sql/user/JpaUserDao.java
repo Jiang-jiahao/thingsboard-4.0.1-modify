@@ -8,6 +8,7 @@ import com.jnks.iot.server.common.data.EntityType;
 import com.jnks.iot.server.common.data.User;
 import com.jnks.iot.server.common.data.edqs.fields.UserFields;
 import com.jnks.iot.server.common.data.id.CustomerId;
+import com.jnks.iot.server.common.data.id.RoleId;
 import com.jnks.iot.server.common.data.id.TenantId;
 import com.jnks.iot.server.common.data.id.TenantProfileId;
 import com.jnks.iot.server.common.data.page.PageData;
@@ -65,10 +66,31 @@ public class JpaUserDao extends JpaAbstractDao<UserEntity, User> implements User
     }
 
     @Override
+    public PageData<User> findTenantUsersWithRole(TenantId tenantId, PageLink pageLink) {
+        return DaoUtil.toPageData(
+                userRepository.findByTenantIdAndRoleIdNotNull(
+                        tenantId.getId(),
+                        pageLink.getTextSearch(),
+                        DaoUtil.toPageable(pageLink)));
+    }
+
+    @Override
     public PageData<User> findTenantAdmins(UUID tenantId, PageLink pageLink) {
         return DaoUtil.toPageData(
                 userRepository
                         .findUsersByAuthority(
+                                tenantId,
+                                NULL_UUID,
+                                pageLink.getTextSearch(),
+                                Authority.TENANT_ADMIN,
+                                DaoUtil.toPageable(pageLink)));
+    }
+
+    @Override
+    public PageData<User> findTenantFullAdmins(UUID tenantId, PageLink pageLink) {
+        return DaoUtil.toPageData(
+                userRepository
+                        .findUsersByAuthorityWithoutRole(
                                 tenantId,
                                 NULL_UUID,
                                 pageLink.getTextSearch(),
@@ -124,6 +146,11 @@ public class JpaUserDao extends JpaAbstractDao<UserEntity, User> implements User
     @Override
     public Long countByTenantId(TenantId tenantId) {
         return userRepository.countByTenantId(tenantId.getId());
+    }
+
+    @Override
+    public long countByTenantIdAndRoleId(TenantId tenantId, RoleId roleId) {
+        return userRepository.countByTenantIdAndRoleId(tenantId.getId(), roleId.getId());
     }
 
     @Override

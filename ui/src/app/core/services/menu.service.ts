@@ -7,6 +7,8 @@ import { buildUserHome, buildUserMenu, HomeSection, MenuId, MenuSection } from '
 import { Observable, ReplaySubject, Subject } from 'rxjs';
 import { AuthState } from '@core/auth/auth.models';
 import { NavigationEnd, Router } from '@angular/router';
+import { RoleService } from '@core/http/role.service';
+import { RolePermissions } from '@shared/models/role.model';
 
 @Injectable({
   providedIn: 'root'
@@ -22,7 +24,8 @@ export class MenuService {
   );
 
   constructor(private store: Store<AppState>,
-              private router: Router) {
+              private router: Router,
+              private roleService: RoleService) {
     this.store.pipe(select(selectIsAuthenticated)).subscribe(
       (authenticated: boolean) => {
         if (authenticated) {
@@ -41,16 +44,23 @@ export class MenuService {
     this.store.pipe(select(selectAuth), take(1)).subscribe(
       (authState: AuthState) => {
         if (authState.authUser) {
-          this.currentMenuSections = buildUserMenu(authState);
-          this.updateOpenedMenuSections();
-          this.menuSections$.next(this.currentMenuSections);
-          const availableMenuSections = this.allMenuSections(this.currentMenuSections);
-          this.availableMenuSections$.next(availableMenuSections);
-          const homeSections = buildUserHome(authState, availableMenuSections);
-          this.homeSections$.next(homeSections);
+          this.roleService.getCurrentUserPermissions().pipe(take(1)).subscribe({
+            next: (currentPermissions) => this.buildMenuWithPermissions(authState, currentPermissions?.permissions || null),
+            error: () => this.buildMenuWithPermissions(authState, null)
+          });
         }
       }
     );
+  }
+
+  private buildMenuWithPermissions(authState: AuthState, permissions: RolePermissions): void {
+    this.currentMenuSections = buildUserMenu(authState, permissions);
+    this.updateOpenedMenuSections();
+    this.menuSections$.next(this.currentMenuSections);
+    const availableMenuSections = this.allMenuSections(this.currentMenuSections);
+    this.availableMenuSections$.next(availableMenuSections);
+    const homeSections = buildUserHome(authState, availableMenuSections);
+    this.homeSections$.next(homeSections);
   }
 
   private updateOpenedMenuSections() {

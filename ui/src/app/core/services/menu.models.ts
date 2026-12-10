@@ -7,6 +7,7 @@ import {
   VERSION_CONTROL_UI_ENABLED
 } from '@shared/models/device.models';
 import { deepClone } from '@core/utils';
+import { RoleAction, RoleModule, RolePermissions } from '@shared/models/role.model';
 
 export declare type MenuSectionType = 'link' | 'toggle';
 
@@ -91,7 +92,9 @@ export enum MenuId {
   features = 'features',
   otaUpdates = 'otaUpdates',
   version_control = 'version_control',
-  api_usage = 'api_usage'
+  api_usage = 'api_usage',
+  roles = 'roles',
+  users = 'users'
 }
 
 declare type MenuFilter = (authState: AuthState) => boolean;
@@ -470,6 +473,26 @@ export const menuSectionMap = new Map<MenuId, MenuSection>([
     }
   ],
   [
+    MenuId.roles,
+    {
+      id: MenuId.roles,
+      name: 'role.roles',
+      type: 'link',
+      path: '/settings/roles',
+      icon: 'security'
+    }
+  ],
+  [
+    MenuId.users,
+    {
+      id: MenuId.users,
+      name: 'user.users-manage',
+      type: 'link',
+      path: '/settings/users',
+      icon: 'supervisor_account'
+    }
+  ],
+  [
     MenuId.alarms,
     {
       id: MenuId.alarms,
@@ -810,6 +833,8 @@ const defaultUserMenuMap = new Map<Authority, MenuReference[]>([
         id: MenuId.settings,
         pages: [
           {id: MenuId.home_settings},
+          {id: MenuId.users},
+          {id: MenuId.roles},
           {id: MenuId.notification_settings},
           {id: MenuId.repository_settings},
           {id: MenuId.auto_commit_settings}
@@ -937,9 +962,9 @@ const defaultHomeSectionMap = new Map<Authority, HomeSectionReference[]>([
   ]
 ]);
 
-export const buildUserMenu = (authState: AuthState): Array<MenuSection> => {
+export const buildUserMenu = (authState: AuthState, permissions?: RolePermissions): Array<MenuSection> => {
   const references = defaultUserMenuMap.get(authState.authUser.authority);
-  return (references || []).map(ref => referenceToMenuSection(authState, ref)).filter(section => !!section);
+  return (references || []).map(ref => referenceToMenuSection(authState, ref, permissions)).filter(section => !!section);
 };
 
 export const buildUserHome = (authState: AuthState, availableMenuSections: MenuSection[]): Array<HomeSection> => {
@@ -948,14 +973,14 @@ export const buildUserHome = (authState: AuthState, availableMenuSections: MenuS
     homeReferenceToHomeSection(availableMenuSections, ref)).filter(section => !!section);
 };
 
-const referenceToMenuSection = (authState: AuthState, reference: MenuReference): MenuSection | undefined => {
-  if (filterMenuReference(authState, reference)) {
+const referenceToMenuSection = (authState: AuthState, reference: MenuReference, permissions?: RolePermissions): MenuSection | undefined => {
+  if (filterMenuReference(authState, reference, permissions)) {
     const section = menuSectionMap.get(reference.id);
     if (section) {
       const result = deepClone(section);
       if (reference.pages?.length) {
         result.pages = reference.pages.map(page =>
-          referenceToMenuSection(authState, page)).filter(page => !!page);
+          referenceToMenuSection(authState, page, permissions)).filter(page => !!page);
       }
       return result;
     } else {
@@ -966,21 +991,62 @@ const referenceToMenuSection = (authState: AuthState, reference: MenuReference):
   }
 };
 
-const filterMenuReference = (authState: AuthState, reference: MenuReference): boolean => {
+const menuModuleMap = new Map<MenuId, RoleModule>([
+  [MenuId.alarms, RoleModule.ALARM],
+  [MenuId.dashboards, RoleModule.DASHBOARD],
+  [MenuId.devices, RoleModule.DEVICE],
+  [MenuId.gateways, RoleModule.DEVICE],
+  [MenuId.assets, RoleModule.ASSET],
+  [MenuId.entity_views, RoleModule.ENTITY_VIEW],
+  [MenuId.device_profiles, RoleModule.DEVICE_PROFILE],
+  [MenuId.protocol_templates, RoleModule.PROTOCOL_TEMPLATE],
+  [MenuId.asset_profiles, RoleModule.ASSET_PROFILE],
+  [MenuId.customers, RoleModule.CUSTOMER],
+  [MenuId.rule_chains, RoleModule.RULE_CHAIN],
+  [MenuId.widget_library, RoleModule.WIDGET_TYPE],
+  [MenuId.widget_types, RoleModule.WIDGET_TYPE],
+  [MenuId.widgets_bundles, RoleModule.WIDGETS_BUNDLE],
+  [MenuId.images, RoleModule.IMAGE],
+  [MenuId.scada_symbols, RoleModule.RESOURCE_LIBRARY],
+  [MenuId.javascript_library, RoleModule.RESOURCE_LIBRARY],
+  [MenuId.resources_library, RoleModule.RESOURCE_LIBRARY],
+  [MenuId.notifications_center, RoleModule.NOTIFICATION],
+  [MenuId.otaUpdates, RoleModule.OTA],
+  [MenuId.version_control, RoleModule.VERSION_CONTROL],
+  [MenuId.api_usage, RoleModule.API_USAGE],
+  [MenuId.audit_log, RoleModule.AUDIT_LOG],
+  [MenuId.oauth2, RoleModule.OAUTH2],
+  [MenuId.clients, RoleModule.OAUTH2],
+  [MenuId.home_settings, RoleModule.SETTINGS],
+  [MenuId.notification_settings, RoleModule.SETTINGS],
+  [MenuId.repository_settings, RoleModule.SETTINGS],
+  [MenuId.auto_commit_settings, RoleModule.SETTINGS],
+  [MenuId.security_settings, RoleModule.SETTINGS],
+  [MenuId.users, RoleModule.USER]
+]);
+
+const filterMenuReference = (authState: AuthState, reference: MenuReference, permissions?: RolePermissions): boolean => {
   const filter = menuFilters.get(reference.id);
-  if (filter) {
-    if (filter(authState)) {
-      if (reference.pages?.length) {
-        if (reference.pages.every(page => !filterMenuReference(authState, page))) {
-          return false;
-        }
-      }
-      return true;
-    }
+  if (filter && !filter(authState)) {
     return false;
-  } else {
-    return true;
   }
+  if (permissions) {
+    // 角色管理本身只对全权管理员开放
+    if (reference.id === MenuId.roles) {
+      return false;
+    }
+    const module = menuModuleMap.get(reference.id);
+    if (module) {
+      const actions = permissions[module] || [];
+      if (!actions.includes(RoleAction.READ)) {
+        return false;
+      }
+    }
+  }
+  if (reference.pages?.length) {
+    return reference.pages.some(page => filterMenuReference(authState, page, permissions));
+  }
+  return true;
 };
 
 const homeReferenceToHomeSection = (availableMenuSections: MenuSection[], reference: HomeSectionReference): HomeSection | undefined => {

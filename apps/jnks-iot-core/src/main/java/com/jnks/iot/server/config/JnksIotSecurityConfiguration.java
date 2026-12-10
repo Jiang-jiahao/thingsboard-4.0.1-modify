@@ -115,6 +115,10 @@ public class JnksIotSecurityConfiguration {
     @Autowired
     private RateLimitProcessingFilter rateLimitProcessingFilter;
 
+    // 租户角色权限兜底过滤器（仅对分配了角色的租户管理员生效）
+    @Autowired
+    private TenantRolePermissionFilter tenantRolePermissionFilter;
+
     /**
      * 配置负载大小过滤器
      * 用于限制HTTP请求的最大负载大小
@@ -261,7 +265,8 @@ public class JnksIotSecurityConfiguration {
                 .addFilterBefore(buildJwtTokenAuthenticationProcessingFilter(), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(buildRefreshTokenProcessingFilter(), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(payloadSizeFilter(), UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(rateLimitProcessingFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterAfter(rateLimitProcessingFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(tenantRolePermissionFilter, JwtTokenAuthenticationProcessingFilter.class);
         if (oauth2Configuration != null) {
             http.oauth2Login(login -> login
                     .authorizationEndpoint(config -> config

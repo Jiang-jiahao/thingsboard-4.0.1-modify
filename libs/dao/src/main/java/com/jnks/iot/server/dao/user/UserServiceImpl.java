@@ -23,6 +23,7 @@ import com.jnks.iot.server.common.data.audit.ActionType;
 import com.jnks.iot.server.common.data.id.CustomerId;
 import com.jnks.iot.server.common.data.id.EntityId;
 import com.jnks.iot.server.common.data.id.HasId;
+import com.jnks.iot.server.common.data.id.RoleId;
 import com.jnks.iot.server.common.data.id.TenantId;
 import com.jnks.iot.server.common.data.id.TenantProfileId;
 import com.jnks.iot.server.common.data.id.UserCredentialsId;
@@ -339,6 +340,21 @@ public class UserServiceImpl extends AbstractCachedEntityService<UserCacheKey, U
     }
 
     @Override
+    public PageData<User> findTenantUsersWithRole(TenantId tenantId, PageLink pageLink) {
+        log.trace("Executing findTenantUsersWithRole, tenantId [{}], pageLink [{}]", tenantId, pageLink);
+        validateId(tenantId, id -> INCORRECT_TENANT_ID + id);
+        validatePageLink(pageLink);
+        return userDao.findTenantUsersWithRole(tenantId, pageLink);
+    }
+
+    @Override
+    public PageData<User> findTenantFullAdmins(TenantId tenantId, PageLink pageLink) {
+        validateId(tenantId, id -> INCORRECT_TENANT_ID + id);
+        validatePageLink(pageLink);
+        return userDao.findTenantFullAdmins(tenantId.getId(), pageLink);
+    }
+
+    @Override
     public PageData<User> findTenantAdmins(TenantId tenantId, PageLink pageLink) {
         log.trace("Executing findTenantAdmins, tenantId [{}], pageLink [{}]", tenantId, pageLink);
         validateId(tenantId, id -> INCORRECT_TENANT_ID + id);
@@ -551,6 +567,12 @@ public class UserServiceImpl extends AbstractCachedEntityService<UserCacheKey, U
     @Override
     public long countByTenantId(TenantId tenantId) {
         return userDao.countByTenantId(tenantId);
+    }
+
+    @Override
+    public long countUsersByRoleId(TenantId tenantId, RoleId roleId) {
+        validateId(roleId, id -> "Incorrect roleId " + id);
+        return userDao.countByTenantIdAndRoleId(tenantId, roleId);
     }
 
     @Override

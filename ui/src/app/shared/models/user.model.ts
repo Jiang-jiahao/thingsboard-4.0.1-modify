@@ -11,6 +11,7 @@ export interface User extends BaseData<UserId>, HasTenantId {
   email: string;
   phone: string;
   authority: Authority;
+  roleId?: { id: string; entityType: string };
   firstName: string;
   lastName: string;
   additionalInfo: Partial<UserAdditionalInfo>;

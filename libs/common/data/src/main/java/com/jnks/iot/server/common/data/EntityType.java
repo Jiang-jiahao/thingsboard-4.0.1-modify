@@ -47,7 +47,8 @@ public enum EntityType {
     MOBILE_APP(37),
     MOBILE_APP_BUNDLE(38),
     CALCULATED_FIELD(39),
-    CALCULATED_FIELD_LINK(40);
+    CALCULATED_FIELD_LINK(40),
+    ROLE(41);
 
     @Getter
     private final int protoNumber; // Corresponds to EntityTypeProto

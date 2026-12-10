@@ -33,6 +33,15 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
                                           Pageable pageable);
 
     @Query("SELECT u FROM UserEntity u WHERE u.tenantId = :tenantId " +
+            "AND u.customerId = :customerId AND u.authority = :authority AND u.roleId IS NULL " +
+            "AND (:searchText IS NULL OR ilike(u.email, CONCAT('%', :searchText, '%')) = true)")
+    Page<UserEntity> findUsersByAuthorityWithoutRole(@Param("tenantId") UUID tenantId,
+                                                     @Param("customerId") UUID customerId,
+                                                     @Param("searchText") String searchText,
+                                                     @Param("authority") Authority authority,
+                                                     Pageable pageable);
+
+    @Query("SELECT u FROM UserEntity u WHERE u.tenantId = :tenantId " +
             "AND u.customerId IN (:customerIds) " +
             "AND (:searchText IS NULL OR ilike(u.email, CONCAT('%', :searchText, '%')) = true)")
     Page<UserEntity> findTenantAndCustomerUsers(@Param("tenantId") UUID tenantId,
@@ -46,6 +55,12 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
                                     @Param("searchText") String searchText,
                                     Pageable pageable);
 
+    @Query("SELECT u FROM UserEntity u WHERE u.tenantId = :tenantId AND u.roleId IS NOT NULL " +
+            "AND (:searchText IS NULL OR ilike(u.email, CONCAT('%', :searchText, '%')) = true)")
+    Page<UserEntity> findByTenantIdAndRoleIdNotNull(@Param("tenantId") UUID tenantId,
+                                                    @Param("searchText") String searchText,
+                                                    Pageable pageable);
+
     Page<UserEntity> findAllByAuthority(Authority authority, Pageable pageable);
 
     Page<UserEntity> findByAuthorityAndTenantIdIn(Authority authority, Collection<UUID> tenantsIds, Pageable pageable);
@@ -58,6 +73,8 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
                                                          Pageable pageable);
 
     Long countByTenantId(UUID tenantId);
+
+    Long countByTenantIdAndRoleId(UUID tenantId, UUID roleId);
 
     @Query("SELECT new com.jnks.iot.server.common.data.edqs.fields.UserFields(u.id, u.createdTime, u.tenantId," +
             "u.customerId, u.version, u.firstName, u.lastName, u.email, u.phone, u.additionalInfo) " +

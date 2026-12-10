@@ -99,6 +99,8 @@ public class EntityIdFactory {
                 return new CalculatedFieldId(uuid);
             case CALCULATED_FIELD_LINK:
                 return new CalculatedFieldLinkId(uuid);
+            case ROLE:
+                return new RoleId(uuid);
         }
         throw new IllegalArgumentException("EntityType " + type + " is not supported!");
     }
