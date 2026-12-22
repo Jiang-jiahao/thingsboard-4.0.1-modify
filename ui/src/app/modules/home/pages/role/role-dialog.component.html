@@ -1,0 +1,52 @@
+<h2 mat-dialog-title>{{ (isNew ? 'role.add-role' : 'role.edit-role') | translate }}</h2>
+<mat-dialog-content [formGroup]="form">
+  <mat-form-field class="mat-block">
+    <mat-label>{{ 'role.name' | translate }}</mat-label>
+    <input matInput formControlName="name" required>
+    <mat-error *ngIf="form.get('name').hasError('required')">{{ 'role.name-required' | translate }}</mat-error>
+  </mat-form-field>
+  <mat-form-field class="mat-block">
+    <mat-label>{{ 'role.description' | translate }}</mat-label>
+    <input matInput formControlName="description">
+  </mat-form-field>
+
+  <h3 class="mat-subtitle-1">{{ 'role.permissions' | translate }}</h3>
+  <table class="w-full role-matrix">
+    <thead>
+      <tr>
+        <th class="text-left">{{ 'role.module-column' | translate }}</th>
+        <th>{{ 'role.action-read' | translate }}</th>
+        <th>{{ 'role.action-create' | translate }}</th>
+        <th>{{ 'role.action-write' | translate }}</th>
+        <th>{{ 'role.action-delete' | translate }}</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let row of rows">
+        <td [style.padding-left.px]="16 + row.indent * 24"
+            [class.font-medium]="isGroup(row)">
+          {{ row.labelKey | translate }}
+        </td>
+        <td class="text-center" *ngFor="let action of roleActions">
+          <mat-checkbox *ngIf="isGroup(row)"
+                        [checked]="groupChecked(row, action)"
+                        [indeterminate]="groupIndeterminate(row, action)"
+                        (change)="toggleGroup(row, action)"></mat-checkbox>
+          <mat-checkbox *ngIf="!isGroup(row)"
+                        [checked]="isChecked(row.module, action)"
+                        (change)="setAction(row.module, action, $event.checked)"></mat-checkbox>
+        </td>
+        <td class="text-right">
+          <button *ngIf="!isGroup(row)" mat-button type="button" (click)="toggleRow(row)">
+            {{ 'role.toggle-row' | translate }}
+          </button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()">{{ 'role.cancel' | translate }}</button>
+  <button mat-raised-button color="primary" type="button" (click)="save()">{{ 'role.save' | translate }}</button>
+</mat-dialog-actions>

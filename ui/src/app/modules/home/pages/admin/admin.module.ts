@@ -21,6 +21,10 @@ import { OAuth2Module } from '@home/pages/admin/oauth2/oauth2.module';
 import { JsLibraryTableHeaderComponent } from '@home/pages/admin/resource/js-library-table-header.component';
 import { JsResourceComponent } from '@home/pages/admin/resource/js-resource.component';
 import { NgxFlowModule } from '@flowjs/ngx-flow';
+import { UserModule } from '@modules/home/pages/user/user.module';
+import { RoleModule } from '@home/pages/role/role.module';
+import { UsersTableConfigResolver } from '@home/pages/user/users-table-config.resolver';
+import { RolesTableConfigResolver } from '@home/pages/role/roles-table-config.resolver';
 
 @NgModule({
   declarations:
@@ -47,7 +51,13 @@ import { NgxFlowModule } from '@flowjs/ngx-flow';
     HomeComponentsModule,
     AdminRoutingModule,
     OAuth2Module,
-    NgxFlowModule
+    NgxFlowModule,
+    UserModule,
+    RoleModule
+  ],
+  providers: [
+    UsersTableConfigResolver,
+    RolesTableConfigResolver
   ]
 })
 export class AdminModule { }

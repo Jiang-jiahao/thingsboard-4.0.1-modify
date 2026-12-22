@@ -9,12 +9,14 @@ import com.jnks.iot.server.common.data.StringUtils;
 import com.jnks.iot.server.common.data.User;
 import com.jnks.iot.server.common.data.id.CustomerId;
 import com.jnks.iot.server.common.data.id.TenantId;
+import com.jnks.iot.server.common.data.role.Role;
 import com.jnks.iot.server.common.data.security.Authority;
 import com.jnks.iot.server.dao.customer.CustomerDao;
 import com.jnks.iot.server.dao.exception.DataValidationException;
 import com.jnks.iot.server.dao.model.ModelConstants;
 import com.jnks.iot.server.dao.service.DataValidator;
 import com.jnks.iot.server.dao.tenant.TenantService;
+import com.jnks.iot.server.dao.role.RoleDao;
 import com.jnks.iot.server.dao.user.UserDao;
 import com.jnks.iot.server.dao.user.UserService;
 
@@ -30,6 +32,9 @@ public class UserDataValidator extends DataValidator<User> {
 
     @Autowired
     private CustomerDao customerDao;
+
+    @Autowired
+    private RoleDao roleDao;
 
     @Autowired
     @Lazy
@@ -118,6 +123,17 @@ public class UserDataValidator extends DataValidator<User> {
                 throw new DataValidationException("User is referencing to non-existent customer!");
             } else if (!customer.getTenantId().getId().equals(tenantId.getId())) {
                 throw new DataValidationException("User can't be assigned to customer from different tenant!");
+            }
+        }
+        if (user.getRoleId() != null) {
+            if (!Authority.TENANT_ADMIN.equals(authority)) {
+                throw new DataValidationException("Only tenant administrators can be assigned to a role!");
+            }
+            Role role = roleDao.findById(tenantId, user.getRoleId());
+            if (role == null) {
+                throw new DataValidationException("User is referencing to non-existent role!");
+            } else if (!role.getTenantId().getId().equals(tenantId.getId())) {
+                throw new DataValidationException("User can't be assigned to a role from different tenant!");
             }
         }
     }

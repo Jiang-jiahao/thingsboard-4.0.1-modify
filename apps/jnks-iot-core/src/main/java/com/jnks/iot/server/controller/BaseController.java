@@ -17,6 +17,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -434,6 +435,9 @@ public abstract class BaseController {
             return new JnksIotException("Unable to send mail", JnksIotErrorCode.GENERAL);
         } else if (exception instanceof AsyncRequestTimeoutException) {
             return new JnksIotException("Request timeout", JnksIotErrorCode.GENERAL);
+        } else if (exception instanceof HttpMessageNotReadableException) {
+            return new JnksIotException("Invalid request body: " + ExceptionUtils.getRootCauseMessage(exception),
+                    JnksIotErrorCode.BAD_REQUEST_PARAMS);
         } else if (exception instanceof DataAccessException) {
             if (!logControllerErrorStackTrace) { // not to log the error twice
                 log.warn("Database error: {} - {}", exception.getClass().getSimpleName(), ExceptionUtils.getRootCauseMessage(exception));

@@ -23,9 +23,17 @@ export class UserService {
       defaultHttpOptionsFromConfig(config));
   }
 
-  public getTenantAdmins(tenantId: string, pageLink: PageLink,
+  /** 只取"已分配角色"的租户账号（租户管理员视角下的普通用户）。 */
+  public getTenantUsersWithRole(pageLink: PageLink,
+                                config?: RequestConfig): Observable<PageData<User>> {
+    return this.http.get<PageData<User>>(`/api/users${pageLink.toQuery()}&roleAssigned=true`,
+      defaultHttpOptionsFromConfig(config));
+  }
+
+  public getTenantAdmins(tenantId: string, pageLink: PageLink, fullOnly = false,
                          config?: RequestConfig): Observable<PageData<User>> {
-    return this.http.get<PageData<User>>(`/api/tenant/${tenantId}/users${pageLink.toQuery()}`,
+    const extra = fullOnly ? '&fullOnly=true' : '';
+    return this.http.get<PageData<User>>(`/api/tenant/${tenantId}/users${pageLink.toQuery()}${extra}`,
       defaultHttpOptionsFromConfig(config));
   }
 

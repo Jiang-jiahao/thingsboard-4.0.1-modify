@@ -27,6 +27,7 @@ import com.jnks.iot.common.util.JacksonUtil;
 import com.jnks.iot.rule.engine.api.MailService;
 import com.jnks.iot.server.common.data.EntityType;
 import com.jnks.iot.server.common.data.User;
+import com.jnks.iot.server.common.data.role.Role;
 import com.jnks.iot.server.common.data.UserActivationLink;
 import com.jnks.iot.server.common.data.UserEmailInfo;
 import com.jnks.iot.server.common.data.alarm.Alarm;
@@ -55,11 +56,13 @@ import com.jnks.iot.server.common.data.settings.UserSettings;
 import com.jnks.iot.server.common.data.settings.UserSettingsType;
 import com.jnks.iot.server.config.annotations.ApiOperation;
 import com.jnks.iot.server.dao.entity.EntityService;
+import com.jnks.iot.server.dao.user.UserService;
 import com.jnks.iot.server.service.entitiy.user.JnksIotUserService;
 import com.jnks.iot.server.service.query.EntityQueryService;
 import com.jnks.iot.server.service.security.model.SecurityUser;
 import com.jnks.iot.server.service.security.model.UserPrincipal;
 import com.jnks.iot.server.service.security.model.token.JwtTokenFactory;
+import com.jnks.iot.server.service.security.permission.RolePermissionResolver;
 import com.jnks.iot.server.service.security.permission.Operation;
 import com.jnks.iot.server.service.security.permission.Resource;
 
@@ -116,6 +119,8 @@ public class UserController extends BaseController {
     private final JnksIotUserService jnksIotUserService;
     private final EntityQueryService entityQueryService;
     private final EntityService entityService;
+    private final UserService userService;
+    private final RolePermissionResolver rolePermissionResolver;
 
     /**
      * 按用户 ID 读取用户对象（按调用方角色校验归属）。
@@ -172,6 +177,11 @@ public class UserController extends BaseController {
         }
         UserId userId = new UserId(toUUID(strUserId));
         SecurityUser authUser = getCurrentUser();
+        // 受限角色管理员不能"登录为其他用户"：否则可拿到同租户全权管理员的令牌，形成提权通道
+        if (rolePermissionResolver.hasAssignedRole(authUser)) {
+            throw new JnksIotException(YOU_DON_T_HAVE_PERMISSION_TO_PERFORM_THIS_OPERATION,
+                    JnksIotErrorCode.PERMISSION_DENIED);
+        }
         User user = checkUserId(userId, Operation.READ);
         UserPrincipal principal = new UserPrincipal(UserPrincipal.Type.USER_NAME, user.getEmail());
         UserCredentials credentials = userService.findUserCredentialsByUserId(authUser.getTenantId(), userId);
@@ -201,8 +211,84 @@ public class UserController extends BaseController {
         if (!Authority.SYS_ADMIN.equals(getCurrentUser().getAuthority())) {
             user.setTenantId(getCurrentUser().getTenantId());
         }
+        checkRoleRestrictedUserUpdate(user);
+        checkTenantAdminCreatesRoleBoundUser(user);
         checkEntity(user.getId(), user, Resource.USER);
         return jnksIotUserService.save(getTenantId(), getCurrentUser().getCustomerId(), user, sendActivationMail, request, getCurrentUser());
+    }
+
+    /**
+     * 租户层面的账号治理（系统管理员不受限）：
+     * 1) 全权租户管理员创建的租户账号必须带角色，且不能把已有账号的角色摘掉；
+     * 2) 带角色的受限管理员不能创建租户管理员，也不能在保存用户时改绑角色——
+     *    否则他可以把一个新账号（或自己）绑定到更强的角色上，等于绕过角色体系。
+     * 客户用户不受此限制。
+     */
+    private void checkTenantAdminCreatesRoleBoundUser(User user) throws JnksIotException {
+        SecurityUser currentUser = getCurrentUser();
+        if (Authority.SYS_ADMIN.equals(currentUser.getAuthority())
+                || !Authority.TENANT_ADMIN.equals(user.getAuthority())) {
+            return;
+        }
+        boolean restricted = rolePermissionResolver.hasAssignedRole(currentUser);
+        if (user.getId() == null) {
+            if (restricted) {
+                throw new JnksIotException("Role-bound administrators can't create tenant administrators!",
+                        JnksIotErrorCode.PERMISSION_DENIED);
+            }
+            if (user.getRoleId() == null) {
+                throw new JnksIotException("Tenant administrators must assign a role when creating users!",
+                        JnksIotErrorCode.BAD_REQUEST_PARAMS);
+            }
+            return;
+        }
+        User existing = userService.findUserById(currentUser.getTenantId(), user.getId());
+        if (existing == null) {
+            return;
+        }
+        String existingRoleId = existing.getRoleId() != null ? String.valueOf(existing.getRoleId().getId()) : null;
+        String newRoleId = user.getRoleId() != null ? String.valueOf(user.getRoleId().getId()) : null;
+        if (java.util.Objects.equals(existingRoleId, newRoleId)) {
+            return;
+        }
+        if (restricted) {
+            throw new JnksIotException("Role-bound administrators can't change user roles!",
+                    JnksIotErrorCode.PERMISSION_DENIED);
+        }
+        if (newRoleId == null) {
+            throw new JnksIotException("Can't remove the role from an existing user!",
+                    JnksIotErrorCode.BAD_REQUEST_PARAMS);
+        }
+    }
+
+    /**
+     * 带角色的管理员只能对自己的账号执行删除/停用/取激活链接等敏感操作，防止横向操作他人账户（含全权管理员）。
+     */
+    private void checkRoleRestrictedSelfOperation(UserId userId) throws JnksIotException {
+        SecurityUser currentUser = getCurrentUser();
+        if (rolePermissionResolver.hasAssignedRole(currentUser) && !currentUser.getId().equals(userId)) {
+            throw new JnksIotException(YOU_DON_T_HAVE_PERMISSION_TO_PERFORM_THIS_OPERATION, JnksIotErrorCode.PERMISSION_DENIED);
+        }
+    }
+
+    /**
+     * 受限角色用户只能维护自己的基础资料，不能创建用户，也不能改动 authority / roleId（防止提权）。
+     */
+    private void checkRoleRestrictedUserUpdate(User user) throws JnksIotException {
+        SecurityUser currentUser = getCurrentUser();
+        if (!rolePermissionResolver.hasAssignedRole(currentUser)) {
+            return;
+        }
+        if (user.getId() == null || !user.getId().equals(currentUser.getId())) {
+            throw new JnksIotException(YOU_DON_T_HAVE_PERMISSION_TO_PERFORM_THIS_OPERATION, JnksIotErrorCode.PERMISSION_DENIED);
+        }
+        User currentUserEntity = userService.findUserById(currentUser.getTenantId(), currentUser.getId());
+        if (currentUserEntity != null) {
+            user.setAuthority(currentUserEntity.getAuthority());
+            user.setRoleId(currentUserEntity.getRoleId());
+            user.setTenantId(currentUserEntity.getTenantId());
+            user.setCustomerId(currentUserEntity.getCustomerId());
+        }
     }
 
     /**
@@ -220,6 +306,7 @@ public class UserController extends BaseController {
         SecurityUser securityUser = getCurrentUser();
         User user = checkNotNull(userService.findUserByEmail(securityUser.getTenantId(), email));
         accessControlService.checkPermission(securityUser, Resource.USER, Operation.READ, user.getId(), user);
+        checkRoleRestrictedSelfOperation(user.getId());
 
         UserActivationLink activationLink = jnksIotUserService.getActivationLink(securityUser.getTenantId(), securityUser.getCustomerId(), user.getId(), request);
         try {
@@ -257,6 +344,7 @@ public class UserController extends BaseController {
                                                     HttpServletRequest request) throws JnksIotException {
         checkParameter(USER_ID, strUserId);
         UserId userId = new UserId(toUUID(strUserId));
+        checkRoleRestrictedSelfOperation(userId);
         checkUserId(userId, Operation.READ);
         SecurityUser securityUser = getCurrentUser();
         return jnksIotUserService.getActivationLink(securityUser.getTenantId(), securityUser.getCustomerId(), userId, request);
@@ -276,6 +364,7 @@ public class UserController extends BaseController {
             @PathVariable(USER_ID) String strUserId) throws JnksIotException {
         checkParameter(USER_ID, strUserId);
         UserId userId = new UserId(toUUID(strUserId));
+        checkRoleRestrictedSelfOperation(userId);
         User user = checkUserId(userId, Operation.DELETE);
         if (user.getAuthority() == Authority.SYS_ADMIN && getCurrentUser().getId().equals(userId)) {
             throw new JnksIotException("Sysadmin is not allowed to delete himself", JnksIotErrorCode.PERMISSION_DENIED);
@@ -302,11 +391,15 @@ public class UserController extends BaseController {
             @Parameter(description = SORT_PROPERTY_DESCRIPTION, schema = @Schema(allowableValues = {"createdTime", "firstName", "lastName", "email"}))
             @RequestParam(required = false) String sortProperty,
             @Parameter(description = SORT_ORDER_DESCRIPTION, schema = @Schema(allowableValues = {"ASC", "DESC"}))
-            @RequestParam(required = false) String sortOrder) throws JnksIotException {
+            @RequestParam(required = false) String sortOrder,
+            @Parameter(description = "Only users with an assigned role")
+            @RequestParam(required = false, defaultValue = "false") boolean roleAssigned) throws JnksIotException {
         PageLink pageLink = createPageLink(pageSize, page, textSearch, sortProperty, sortOrder);
         SecurityUser currentUser = getCurrentUser();
         if (Authority.TENANT_ADMIN.equals(currentUser.getAuthority())) {
-            return checkNotNull(userService.findUsersByTenantId(currentUser.getTenantId(), pageLink));
+            return checkNotNull(roleAssigned
+                    ? userService.findTenantUsersWithRole(currentUser.getTenantId(), pageLink)
+                    : userService.findUsersByTenantId(currentUser.getTenantId(), pageLink));
         } else {
             return checkNotNull(userService.findCustomerUsers(currentUser.getTenantId(), currentUser.getCustomerId(), pageLink));
         }
@@ -373,11 +466,15 @@ public class UserController extends BaseController {
             @Parameter(description = SORT_PROPERTY_DESCRIPTION, schema = @Schema(allowableValues = {"createdTime", "firstName", "lastName", "email"}))
             @RequestParam(required = false) String sortProperty,
             @Parameter(description = SORT_ORDER_DESCRIPTION, schema = @Schema(allowableValues = {"ASC", "DESC"}))
-            @RequestParam(required = false) String sortOrder) throws JnksIotException {
+            @RequestParam(required = false) String sortOrder,
+            @Parameter(description = "只返回未绑定角色的全权租户管理员")
+            @RequestParam(required = false, defaultValue = "false") boolean fullOnly) throws JnksIotException {
         checkParameter("tenantId", strTenantId);
         TenantId tenantId = TenantId.fromUUID(toUUID(strTenantId));
         PageLink pageLink = createPageLink(pageSize, page, textSearch, sortProperty, sortOrder);
-        return checkNotNull(userService.findTenantAdmins(tenantId, pageLink));
+        return checkNotNull(fullOnly
+                ? userService.findTenantFullAdmins(tenantId, pageLink)
+                : userService.findTenantAdmins(tenantId, pageLink));
     }
 
     /**
@@ -424,6 +521,7 @@ public class UserController extends BaseController {
             @RequestParam(required = false, defaultValue = "true") boolean userCredentialsEnabled) throws JnksIotException {
         checkParameter(USER_ID, strUserId);
         UserId userId = new UserId(toUUID(strUserId));
+        checkRoleRestrictedSelfOperation(userId);
         User user = checkUserId(userId, Operation.WRITE);
         TenantId tenantId = getCurrentUser().getTenantId();
         userService.setUserCredentialsEnabled(tenantId, userId, userCredentialsEnabled);

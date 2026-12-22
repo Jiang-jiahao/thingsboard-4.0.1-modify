@@ -11,6 +11,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import com.jnks.iot.server.common.data.User;
 import com.jnks.iot.server.common.data.id.CustomerId;
+import com.jnks.iot.server.common.data.id.RoleId;
 import com.jnks.iot.server.common.data.id.TenantId;
 import com.jnks.iot.server.common.data.id.UserId;
 import com.jnks.iot.server.common.data.security.Authority;
@@ -39,6 +40,9 @@ public class UserEntity extends BaseVersionedEntity<User> {
     @Column(name = ModelConstants.USER_AUTHORITY_PROPERTY)
     private Authority authority;
 
+    @Column(name = ModelConstants.USER_ROLE_ID_PROPERTY)
+    private UUID roleId;
+
     @Column(name = ModelConstants.USER_EMAIL_PROPERTY, unique = true)
     private String email;
 
@@ -61,6 +65,9 @@ public class UserEntity extends BaseVersionedEntity<User> {
     public UserEntity(User user) {
         super(user);
         this.authority = user.getAuthority();
+        if (user.getRoleId() != null) {
+            this.roleId = user.getRoleId().getId();
+        }
         if (user.getTenantId() != null) {
             this.tenantId = user.getTenantId().getId();
         }
@@ -80,6 +87,9 @@ public class UserEntity extends BaseVersionedEntity<User> {
         user.setCreatedTime(createdTime);
         user.setVersion(version);
         user.setAuthority(authority);
+        if (roleId != null) {
+            user.setRoleId(new RoleId(roleId));
+        }
         if (tenantId != null) {
             user.setTenantId(TenantId.fromUUID(tenantId));
         }

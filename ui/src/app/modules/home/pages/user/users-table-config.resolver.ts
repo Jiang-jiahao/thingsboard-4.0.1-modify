@@ -15,6 +15,7 @@ import { UserComponent } from '@modules/home/pages/user/user.component';
 import { CustomerService } from '@core/http/customer.service';
 import { map, mergeMap, take, tap } from 'rxjs/operators';
 import { Observable, of } from 'rxjs';
+import { emptyPageData } from '@shared/models/page/page-data';
 import { Authority } from '@shared/models/authority.enum';
 import { CustomerId } from '@shared/models/id/customer-id';
 import { MatDialog } from '@angular/material/dialog';
@@ -35,6 +36,9 @@ import { TenantService } from '@app/core/http/tenant.service';
 import { TenantId } from '@app/shared/models/id/tenant-id';
 import { UserTabsComponent } from '@home/pages/user/user-tabs.component';
 import { isDefinedAndNotNull } from '@core/utils';
+import { RoleService } from '@core/http/role.service';
+import { CurrentUserPermissions } from '@shared/models/role.model';
+import { catchError } from 'rxjs/operators';
 
 export interface UsersTableRouteData {
   authority: Authority;
@@ -43,8 +47,7 @@ export interface UsersTableRouteData {
 @Injectable()
 export class UsersTableConfigResolver  {
 
-  private readonly config: EntityTableConfig<User> = new EntityTableConfig<User>();
-
+  // 只用于对话框与保存：当前入口的归属信息（最后一次解析为准）
   private tenantId: string;
   private customerId: string;
   private authority: Authority;
@@ -58,15 +61,25 @@ export class UsersTableConfigResolver  {
               private translate: TranslateService,
               private datePipe: DatePipe,
               private router: Router,
-              private dialog: MatDialog) {
+              private dialog: MatDialog,
+              private roleService: RoleService) {
+  }
 
-    this.config.entityType = EntityType.USER;
-    this.config.entityComponent = UserComponent;
-    this.config.entityTabsComponent = UserTabsComponent;
-    this.config.entityTranslations = entityTypeTranslations.get(EntityType.USER);
-    this.config.entityResources = entityTypeResources.get(EntityType.USER);
+  // resolver 是单例：每次解析都构造一份全新的表格配置（抓取函数、标题、是否显示新增都在里面），
+  // 绝不复用可变对象，否则"设置→用户管理"关掉的新增按钮会泄漏到"租户→管理租户管理员"。
+  private buildConfig(authUser: User, authority: Authority, tenantId: string, customerId: string,
+                      fetchFn: (pageLink: any) => Observable<any>, addEnabled: boolean,
+                      relativeDetails: boolean): EntityTableConfig<User> {
+    const config = new EntityTableConfig<User>();
+    config.entityType = EntityType.USER;
+    config.entityComponent = UserComponent;
+    config.entityTabsComponent = UserTabsComponent;
+    config.entityTranslations = entityTypeTranslations.get(EntityType.USER);
+    config.entityResources = entityTypeResources.get(EntityType.USER);
+    config.addEnabled = addEnabled;
+    config.entitiesFetchFunction = fetchFn;
 
-    this.config.columns.push(
+    config.columns.push(
       new DateEntityTableColumn<User>('createdTime', 'common.created-time', this.datePipe, '150px'),
       // 姓在名前：中文习惯，平台面向国内用户（原来照搬上游的 first/last 顺序）
       new EntityTableColumn<User>('lastName', 'user.last-name', '33%'),
@@ -74,59 +87,110 @@ export class UsersTableConfigResolver  {
       new EntityTableColumn<User>('email', 'user.email', '33%')
     );
 
-    this.config.deleteEnabled = user => user && user.id && user.id.id !== this.authUser.id.id;
-    this.config.deleteEntityTitle = user => this.translate.instant('user.delete-user-title', { userEmail: user.email });
-    this.config.deleteEntityContent = () => this.translate.instant('user.delete-user-text');
-    this.config.deleteEntitiesTitle = count => this.translate.instant('user.delete-users-title', {count});
-    this.config.deleteEntitiesContent = () => this.translate.instant('user.delete-users-text');
+    config.deleteEnabled = user => user && user.id && user.id.id !== authUser.id.id;
+    config.deleteEntityTitle = user => this.translate.instant('user.delete-user-title', { userEmail: user.email });
+    config.deleteEntityContent = () => this.translate.instant('user.delete-user-text');
+    config.deleteEntitiesTitle = count => this.translate.instant('user.delete-users-title', {count});
+    config.deleteEntitiesContent = () => this.translate.instant('user.delete-users-text');
 
-    this.config.loadEntity = id => this.userService.getUser(id.id);
-    this.config.saveEntity = user => this.saveUser(user);
-    this.config.deleteEntity = id => this.userService.deleteUser(id.id);
-    this.config.onEntityAction = action => this.onUserAction(action, this.config);
-    this.config.addEntity = () => this.addUser();
+    config.loadEntity = id => this.userService.getUser(id.id);
+    config.saveEntity = user => this.saveUser(user, tenantId, customerId, authority);
+    config.deleteEntity = id => this.userService.deleteUser(id.id);
+    config.onEntityAction = action => this.onUserAction(action, config);
+    config.addEntity = () => this.addUser(tenantId, customerId, authority);
+    if (relativeDetails) {
+      // 在"租户/客户 → 用户"这类子列表里，详情页就挂在当前路由下（/tenants/{id}/users/{uid}），
+      // 不要走全局的 /users/{uid}——那样面包屑会跳到"设置 → 用户管理"。
+      config.handleRowClick = ($event, user) => {
+        this.openUser($event, user, config);
+        return true;
+      };
+    }
+    return config;
   }
 
   resolve(route: ActivatedRouteSnapshot): Observable<EntityTableConfig<User>> {
     const routeParams = route.params;
-    return this.store.pipe(select(selectAuth), take(1)).pipe(
-      tap((auth) => {
-        this.authUser = auth.userDetails;
-        this.authority = routeParams.tenantId ? Authority.TENANT_ADMIN : Authority.CUSTOMER_USER;
-        if (this.authority === Authority.TENANT_ADMIN) {
-          this.tenantId = routeParams.tenantId;
-          this.customerId = NULL_UUID;
-          this.config.entitiesFetchFunction = pageLink => this.userService.getTenantAdmins(this.tenantId, pageLink);
+    return this.store.pipe(select(selectAuth), take(1), mergeMap((auth) => {
+      const authUser = auth.userDetails;
+      // 租户管理员要知道自己是不是"带角色的受限管理员"：受限管理员不能建租户账号
+      const perms$ = authUser.authority === Authority.TENANT_ADMIN
+        ? this.roleService.getCurrentUserPermissions().pipe(catchError(() => of({roleId: null} as CurrentUserPermissions)))
+        : of({roleId: null} as CurrentUserPermissions);
+      return perms$.pipe(mergeMap((perms) => {
+      const authority = routeParams.customerId ? Authority.CUSTOMER_USER : Authority.TENANT_ADMIN;
+      let tenantId: string = null;
+      let customerId: string = routeParams.customerId || null;
+      let addEnabled = true;
+      let fetchFn: (pageLink: any) => Observable<any>;
+
+      if (authUser.authority === Authority.SYS_ADMIN) {
+        customerId = NULL_UUID;
+        if (routeParams.tenantId) {
+          // 从"租户 → 管理租户管理员"进来：只管全权管理员；租户管理员创建的带角色账号归租户自己管
+          tenantId = routeParams.tenantId;
+          fetchFn = pageLink => this.userService.getTenantAdmins(tenantId, pageLink, true);
         } else {
-          this.tenantId = this.authUser.tenantId.id;
-          this.customerId = routeParams.customerId;
-          this.config.entitiesFetchFunction = pageLink => this.userService.getCustomerUsers(this.customerId, pageLink);
+          // 系统管理员没有"设置→用户管理"这个范围（/api/users 对其返回 403）；详情页只需要实体本身
+          fetchFn = () => of(emptyPageData<User>());
+          addEnabled = false;
         }
-        this.updateActionCellDescriptors(auth);
-      }),
-      mergeMap(() => {
-        if (this.authority === Authority.TENANT_ADMIN) {
-          return this.tenantService.getTenant(this.tenantId);
-        } else if (isDefinedAndNotNull(this.customerId)) {
-          return this.customerService.getCustomer(this.customerId);
-        }
-        return of({title: ''});
-      }),
-      map((parentEntity) => {
-        if (this.authority === Authority.TENANT_ADMIN) {
-          this.config.tableTitle = parentEntity.title + ': ' + this.translate.instant('user.tenant-admins');
+      } else if (authority === Authority.TENANT_ADMIN) {
+        customerId = NULL_UUID;
+        if (routeParams.tenantId) {
+          // 系统管理员查看指定租户的管理员
+          tenantId = routeParams.tenantId;
+          fetchFn = pageLink => this.userService.getTenantAdmins(tenantId, pageLink);
         } else {
-          this.config.tableTitle = parentEntity.title + ': ' + this.translate.instant('user.customer-users');
+          // 租户管理员查看本租户的普通用户（已分配角色的账号）
+          tenantId = authUser.tenantId.id;
+          fetchFn = pageLink => this.userService.getTenantUsersWithRole(pageLink);
         }
-        return this.config;
-      })
-    );
+      } else {
+        tenantId = authUser.tenantId.id;
+        fetchFn = pageLink => this.userService.getCustomerUsers(customerId, pageLink);
+      }
+
+      this.tenantId = tenantId;
+      this.customerId = customerId;
+      this.authority = authority;
+      this.authUser = authUser;
+
+      if (authority === Authority.TENANT_ADMIN && !routeParams.customerId && !routeParams.tenantId
+          && perms && perms.roleId) {
+        // 带角色的受限管理员不能创建租户账号（后端同样拒绝），不给新增入口
+        addEnabled = false;
+      }
+      const relativeDetails = !!(routeParams.tenantId || routeParams.customerId);
+      const config = this.buildConfig(authUser, authority, tenantId, customerId, fetchFn, addEnabled, relativeDetails);
+      this.updateActionCellDescriptors(auth, config);
+
+      if (authority === Authority.TENANT_ADMIN) {
+        if (routeParams.tenantId && tenantId) {
+          return this.tenantService.getTenant(tenantId).pipe(map((parentEntity) => {
+            config.tableTitle = parentEntity.title + ': ' + this.translate.instant('user.tenant-admins');
+            return config;
+          }));
+        }
+        config.tableTitle = this.translate.instant('user.users-manage');
+        return of(config);
+      }
+      if (authority === Authority.CUSTOMER_USER && isDefinedAndNotNull(customerId)) {
+        return this.customerService.getCustomer(customerId).pipe(map((parentEntity) => {
+          config.tableTitle = parentEntity.title + ': ' + this.translate.instant('user.customer-users');
+          return config;
+        }));
+      }
+      config.tableTitle = this.translate.instant('user.users-manage');
+      return of(config);
+      }));
+    }));
   }
 
-  updateActionCellDescriptors(auth: AuthState) {
-    this.config.cellActionDescriptors.splice(0);
+  updateActionCellDescriptors(auth: AuthState, config: EntityTableConfig<User>) {
+    config.cellActionDescriptors.splice(0);
     if (auth.userTokenAccessEnabled) {
-      this.config.cellActionDescriptors.push(
+      config.cellActionDescriptors.push(
         {
           name: this.authority === Authority.TENANT_ADMIN ?
             this.translate.instant('user.login-as-tenant-admin') :
@@ -139,22 +203,22 @@ export class UsersTableConfigResolver  {
     }
   }
 
-  saveUser(user: User): Observable<User> {
-    user.tenantId = new TenantId(this.tenantId);
-    user.customerId = new CustomerId(this.customerId);
-    user.authority = this.authority;
+  saveUser(user: User, tenantId: string, customerId: string, authority: Authority): Observable<User> {
+    user.tenantId = new TenantId(tenantId);
+    user.customerId = new CustomerId(customerId);
+    user.authority = authority;
     return this.userService.saveUser(user);
   }
 
-  addUser(): Observable<User> {
+  addUser(tenantId: string, customerId: string, authority: Authority): Observable<User> {
     return this.dialog.open<AddUserDialogComponent, AddUserDialogData,
       User>(AddUserDialogComponent, {
       disableClose: true,
       panelClass: ['jnks-iot-dialog', 'jnks-iot-fullscreen-dialog'],
       data: {
-        tenantId: this.tenantId,
-        customerId: this.customerId,
-        authority: this.authority
+        tenantId,
+        customerId,
+        authority
       }
     }).afterClosed();
   }
