@@ -69,12 +69,11 @@ class AmpV30BundleCodecTest {
 
         Map<String, Object> freq = new java.util.HashMap<>();
         freq.put("deviceAddress", 0xFF);
-        freq.put("writeMode", 2);
         freq.put("sourceAddr", 3);
         freq.put("startFreqMhz", 2450);
         freq.put("endFreqMhz", 2550);
         assertThat(build(service, bundle, 0x28, "写数字源频率（0x28）", freq))
-                .isEqualTo("7e15ff2800060203099209f61f7f");
+                .isEqualTo("7e15ff2800060103099209f6207f");
 
         assertThat(build(service, bundle, 0x21, "信号源使能控制（0x21）",
                 Map.of("deviceAddress", 0xFF, "writeMode", 1, "sourceAddr", 1, "enable", 1)))
@@ -87,19 +86,31 @@ class AmpV30BundleCodecTest {
                 Map.of("deviceAddress", 1, "sourceAddr", 1, "attValue", 5)))
                 .isEqualTo("7e1501240003010105bc7f");
 
-        assertThat(build(service, bundle, 0x4B, "云台水平角度定位（0x4B）",
-                Map.of("deviceAddress", 1, "angle", 900)))
+        // 云台地址固定 0x01；角度按“角度×100”的整数填
+        assertThat(build(service, bundle, 0x4B, "云台水平角度定位（0x4B，值=角度×100）",
+                Map.of("angle", 900)))
                 .isEqualTo("7e15014b00020384167f");
 
-        assertThat(build(service, bundle, 0x02, "云台水平向右移动（0x02）",
-                Map.of("deviceAddress", 1, "hSpeed", 63, "vSpeed", 34)))
+        // 俯仰：负角填 |角度|×100（-28° -> 2800），正角填 (360-角度)×100（+33° -> 32700）
+        assertThat(build(service, bundle, 0x4D, "云台俯仰角度定位（0x4D，编码值×100）",
+                Map.of("angle", 32700))).isEqualTo("7e15014d00027fbc607f");
+        assertThat(build(service, bundle, 0x4D, "云台俯仰角度定位（0x4D，编码值×100）",
+                Map.of("angle", 2800))).isEqualTo("7e15014d00020af0a17f");
+
+        assertThat(build(service, bundle, 0x02, "云台水平向右移动（0x02，速度1-63）",
+                Map.of("hSpeed", 63, "vSpeed", 34)))
                 .isEqualTo("7e15010200023f22857f");
 
-        assertThat(build(service, bundle, 0x0A, "通讯心跳包（0x0A）", Map.of("deviceAddress", 0)))
+        // 心跳/版本地址固定 0x00，调用方不需要传 deviceAddress
+        assertThat(build(service, bundle, 0x0A, "通讯心跳包（0x0A）", Map.of()))
                 .isEqualTo("7e15000aff00e27f");
 
-        assertThat(build(service, bundle, 0x2C, "窄带功放开关控制（0x2C）",
-                Map.of("deviceAddress", 0xFF, "ampAddr", 1, "enable", 1)))
+        assertThat(build(service, bundle, 0x0B, "查询设备版本（0x0B）", Map.of()))
+                .isEqualTo("7e15000b0000e07f");
+
+        // 窄带广播地址固定 0xFF
+        assertThat(build(service, bundle, 0x2C, "窄带功放开关控制（0x2C，1=915M，2=5200M，3=433M，4=2.4G，5=5.8G）",
+                Map.of("ampAddr", 1, "enable", 1)))
                 .isEqualTo("7e15ff2c000401010101b87f");
     }
 
@@ -129,6 +140,12 @@ class AmpV30BundleCodecTest {
         assertThat(speed).isPresent();
         assertThat(speed.get().get("hSpeed").getAsInt()).isEqualTo(8);
         assertThat(speed.get().get("vSpeed").getAsInt()).isEqualTo(7);
+
+        // 现场抓包：云台回应帧的功能字节是 0x01（不是文档写的 0x15），data 00 0D = 0.13°
+        var captured = parse(hex, "7E0101590002000D967F");
+        assertThat(captured).isPresent();
+        assertThat(captured.get().get("horizontalAngle").getAsDouble())
+                .isCloseTo(0.13, org.assertj.core.data.Offset.offset(1e-6));
 
         var version = parse(hex, "7E15000B00020301DA7F");
         assertThat(version).isPresent();

@@ -1,0 +1,41 @@
+{
+  "name": "空中未来（KZWL）RemoteID 感知设备配置（TCP 接入）",
+  "description": "《设备数据及感知数据接入协议》（空中未来）。设备作为 TCP Client 连入本平台 1000 端口，链路无令牌，按负载顶层 deviceId 延迟识别设备（须与设备传输配置 tcpWireAuthPayloadDeviceId 一致，同租户内唯一）。一个连接上混发两类 JSON：1) 感知目标 {\"deviceId\",\"msgCnt\",\"ptTime\",\"objects\":[{objectId,longitude,latitude,altitude,height,speed,time,extension{objectType,uavModel,uavSN,pilotLon,pilotLat}}]}；2) 设备工参 {\"deviceId\",\"providerCode\",\"deviceName\",\"deviceLongitude\",\"deviceLatitude\",\"deviceAltitude\",\"deviceType\",\"workState\",\"extension\"}。无 method 的 JSON 整段收在遥测键 kzwlPayload 下，再由「空中未来 RemoteID 感知数据解析规则链」拆标量：目标报文拆 targetCount/msgCnt/首个无人机目标位置与 RemoteID 信息，工参报文拆 providerCode/deviceName/经纬度/workState 等。注意：平台 TCP 分帧选用 NONE（一次 socket 读取即一帧），对端连续发送多条 JSON 且被合并到一次读取时会解析失败，建议设备侧按条发送并保留发送间隔；解析规则链见 extras/rule-chains/kzwl-rid-parse-rule-chain.json（导入后需把该链设为本配置的默认规则链）。协议无下行指令，未配置 RPC。",
+  "image": null,
+  "type": "DEFAULT",
+  "transportType": "TCP",
+  "provisionType": "DISABLED",
+  "defaultDashboardId": null,
+  "defaultQueueName": null,
+  "provisionDeviceKey": null,
+  "firmwareId": null,
+  "softwareId": null,
+  "default": false,
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "TCP",
+      "tcpTransportConnectMode": "SERVER",
+      "tcpTransportFramingMode": "NONE",
+      "tcpFixedFrameLength": null,
+      "tcpWireAuthenticationMode": "DEFERRED_PAYLOAD_DEVICE_ID",
+      "tcpProfileServerBindPort": 1000,
+      "tcpDeferredWireAuthTokenJsonKey": "deviceId",
+      "tcpOutboundReconnectIntervalSec": null,
+      "tcpOutboundReconnectMaxAttempts": null,
+      "tcpReadIdleTimeoutSec": null,
+      "tcpOpaqueRuleEngineKey": "kzwlPayload",
+      "transportTcpDataTypeConfiguration": {
+        "transportTcpDataType": "JSON"
+      }
+    },
+    "provisionConfiguration": {
+      "type": "DISABLED",
+      "provisionDeviceSecret": null
+    },
+    "alarms": [],
+    "rpcMethods": []
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "ruleChain": {
+    "additionalInfo": {
+      "description": "FindUAS UDP JSON 目标报文解析：仅处理遥测，把 finduasPayload 下的整段 JSON（MonitorInfo/UAVInfo/OperatorInfo）拆成目标遥测字段，再由保存时序节点入库。"
+    },
+    "name": "FindUAS UDP JSON 解析规则链",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "externalId": null
+  },
+  "metadata": {
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotMsgTypeFilterNode",
+        "name": "仅放行遥测上报",
+        "configurationVersion": 0,
+        "configuration": {
+          "messageTypes": [
+            "POST_TELEMETRY_REQUEST"
+          ]
+        },
+        "additionalInfo": {
+          "layoutX": 440,
+          "layoutY": 200
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "解析 finduasPayload",
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var p = msg.finduasPayload;\nif (p == null) {\n  return {msg: msg, metadata: metadata, msgType: msgType};\n}\nif (typeof p === 'string') {\n  try { p = JSON.parse(p); } catch (e) { return {msg: msg, metadata: metadata, msgType: msgType}; }\n}\nif (p == null || typeof p !== 'object' || Array.isArray(p)) {\n  return {msg: msg, metadata: metadata, msgType: msgType};\n}\nvar out = {};\nfunction put(k, v) {\n  if (v !== undefined && v !== null) { out[k] = v; }\n}\nif (p.MonitorInfo != null || p.UAVInfo != null || p.OperatorInfo != null) {\n  var m = p.MonitorInfo || {};\n  var u = p.UAVInfo || {};\n  var op = p.OperatorInfo || {};\n  out.msgKind = 'uavTarget';\n  put('monitorName', m.Name);\n  put('monitorSn', m.SN !== undefined && m.SN !== null ? m.SN : p.SN);\n  put('channel', m.Ch);\n  put('temperature', m.Temp);\n  put('targetId', u.ID);\n  put('ridStandard', u.RID_Standard);\n  put('registration', u.Reg);\n  put('uavType', u.Type);\n  put('idType', u.ID_Type);\n  put('lat', u.Lat);\n  put('lon', u.Lon);\n  put('hSpeed', u.H_Speed);\n  put('vSpeed', u.V_Speed);\n  put('altGeo', u.AltGeo);\n  put('height', u.Height);\n  put('altBaro', u.AltBaro);\n  put('track', u.Trk);\n  put('status', u.Sta);\n  put('targetTs', u.T_Stamp);\n  put('operatorLat', op.Lat);\n  put('operatorLon', op.Lon);\n  put('operatorHeight', op.Height);\n} else {\n  for (var k in p) {\n    if (Object.prototype.hasOwnProperty.call(p, k) && (p[k] === null || typeof p[k] !== 'object')) {\n      out[k] = p[k];\n    }\n  }\n}\nreturn {msg: out, metadata: metadata, msgType: msgType};\n"
+        },
+        "additionalInfo": {
+          "layoutX": 710,
+          "layoutY": 200
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgTimeseriesNode",
+        "name": "保存遥测数据",
+        "configurationVersion": 1,
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
+        },
+        "additionalInfo": {
+          "layoutX": 980,
+          "layoutY": 200
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "True"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}

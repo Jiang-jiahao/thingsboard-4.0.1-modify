@@ -2,7 +2,7 @@
   "ruleChains": [
     {
       "additionalInfo": {
-        "description": "华诺无人机诱骗设备 HN(A版) V1.6：UDP 主从应答，解析器输出 hn_* 参数键，本链还原键名、拆出状态位，写入遥测与服务端属性。"
+        "description": "华诺无人机诱骗设备 SC-G1000：UDP 主从应答，解析器输出 hn_* 参数键，本链还原键名、拆出状态位；发射开关、模拟经纬度与初速度转存客户端属性；其余数据存遥测；状态帧每 30 秒向业务平台推送工作状态（deviceId 取服务端属性，jammingState 取客户端属性开关，经纬度留空）。"
       },
       "name": "华诺无人机诱骗设备规则链",
       "type": "CORE",
@@ -15,7 +15,7 @@
   ],
   "metadata": [
     {
-      "firstNodeIndex": 0,
+      "firstNodeIndex": 3,
       "nodes": [
         {
           "type": "com.jnks.iot.rule.engine.filter.JnksIotMsgTypeFilterNode",
@@ -27,8 +27,8 @@
             ]
           },
           "additionalInfo": {
-            "layoutX": 220,
-            "layoutY": 200
+            "layoutX": 587,
+            "layoutY": 244
           }
         },
         {
@@ -37,17 +37,17 @@
           "configurationVersion": 0,
           "configuration": {
             "scriptLang": "JS",
-            "jsScript": "var out = {};\nif (msg.deviceCode != null) { out.deviceCode = msg.deviceCode; }\nif (msg.deviceTypeId != null) { out.deviceTypeId = msg.deviceTypeId; }\nif (msg.functionCode != null) { out.functionCode = msg.functionCode; }\n\n// 解析器把参数输出成 hn_<序号>_<键名>，这里还原成原始键名\nfor (var k in msg) {\n  if (k.indexOf('hn_') !== 0) { continue; }\n  var p = k.split('_');\n  out[p.slice(2).join('_')] = msg[k];\n}\n\nfunction bit(v, n) { return ((v >> n) & 1); }\n\n// 0x2036 GPS 伪卫星状态\nif (out.gpsSvStatus != null) {\n  out.svClockAlarm = bit(out.gpsSvStatus, 0);\n  out.svBcodeAlarm = bit(out.gpsSvStatus, 1);\n  out.svEphValid = bit(out.gpsSvStatus, 2);\n  out.svRfAlarm = bit(out.gpsSvStatus, 3);\n  out.svTxOn = bit(out.gpsSvStatus, 4);\n  out.svChannelAlarm = bit(out.gpsSvStatus, 5);\n  out.svFpgaAlarm = bit(out.gpsSvStatus, 6);\n}\n\n// 0x0201 授时同步状态（0 正常 / 1 异常）\nif (out.timeSyncStatus != null) {\n  out.rxWorkAlarm = bit(out.timeSyncStatus, 0);\n  out.rxFixAlarm = bit(out.timeSyncStatus, 1);\n  out.rxLeapAlarm = bit(out.timeSyncStatus, 2);\n  out.timeSyncAlarm = bit(out.timeSyncStatus, 3);\n}\n\n// 0x0020 设备类型 ID\nif (out.deviceTypeBits != null) {\n  out.hasGpsL1 = bit(out.deviceTypeBits, 0);\n  out.hasBds = bit(out.deviceTypeBits, 1);\n  out.hasGloR1 = bit(out.deviceTypeBits, 2);\n  out.hasGal = bit(out.deviceTypeBits, 3);\n  out.hasGpsL2 = bit(out.deviceTypeBits, 4);\n  out.hasGloR2 = bit(out.deviceTypeBits, 5);\n}\n\nreturn {msg: out, metadata: metadata, msgType: msgType};"
+            "jsScript": "var out = {};\nif (msg.deviceCode != null) { out.deviceCode = msg.deviceCode; }\nif (msg.deviceTypeId != null) { out.deviceTypeId = msg.deviceTypeId; }\nif (msg.functionCode != null) { out.functionCode = msg.functionCode; }\n\n// 解析器把参数输出成 hn_<序号>_<键名>，这里还原成原始键名\nfor (var k in msg) {\n  if (k.indexOf('hn_') !== 0) { continue; }\n  var p = k.split('_');\n  out[p.slice(2).join('_')] = msg[k];\n}\n\nfunction bit(v, n) { return ((v >> n) & 1); }\n\n// 0x2036 GPS 伪卫星状态\nif (out.gpsSvStatus != null) {\n  out.svClockAlarm = bit(out.gpsSvStatus, 0);\n  out.svBcodeAlarm = bit(out.gpsSvStatus, 1);\n  out.svEphValid = bit(out.gpsSvStatus, 2);\n  out.svRfAlarm = bit(out.gpsSvStatus, 3);\n  out.svTxOn = bit(out.gpsSvStatus, 4);\n  out.svChannelAlarm = bit(out.gpsSvStatus, 5);\n  out.svFpgaAlarm = bit(out.gpsSvStatus, 6);\n}\n\n// 0x0201 授时同步状态（0 正常 / 1 异常）\nif (out.timeSyncStatus != null) {\n  out.rxWorkAlarm = bit(out.timeSyncStatus, 0);\n  out.rxFixAlarm = bit(out.timeSyncStatus, 1);\n  out.rxLeapAlarm = bit(out.timeSyncStatus, 2);\n  out.timeSyncAlarm = bit(out.timeSyncStatus, 3);\n}\n\n// 0x0020 设备类型 ID\nif (out.deviceTypeBits != null) {\n  out.hasGpsL1 = bit(out.deviceTypeBits, 0);\n  out.hasBds = bit(out.deviceTypeBits, 1);\n  out.hasGloR1 = bit(out.deviceTypeBits, 2);\n  out.hasGal = bit(out.deviceTypeBits, 3);\n  out.hasGpsL2 = bit(out.deviceTypeBits, 4);\n  out.hasGloR2 = bit(out.deviceTypeBits, 5);\n}\n\n\n// 0x2011 / 0x2811 模拟位置：20 字节 = 纬度(double) + 经度(double) + 高度(float)，均小端\n// 0x2020 / 0x2820 模拟初速度：8 字节 = 速度(float) + 航向(float)，均小端\nfunction leBytes(h) {\n  var s = String(h == null ? '' : h).replace(/[^0-9a-fA-F]/g, '');\n  var out = [];\n  for (var i = 0; i + 1 < s.length; i += 2) { out.push(parseInt(s.substring(i, i + 2), 16)); }\n  return out;\n}\nfunction decodePos(raw, suffix) {\n  var b = leBytes(raw);\n  if (b.length < 20) { return; }\n  var dv = new DataView(new Uint8Array(b).buffer);\n  out['latitude' + suffix] = dv.getFloat64(0, true);\n  out['longitude' + suffix] = dv.getFloat64(8, true);\n  out['height' + suffix] = dv.getFloat32(16, true);\n}\nfunction decodeSpeed(raw, suffix) {\n  if (raw == null) { return; }\n  var b = leBytes(raw);\n  var dv = new DataView(new Uint8Array(b).buffer);\n  if (b.length >= 8) {\n    out['speed' + suffix] = dv.getFloat32(0, true);\n    out['course' + suffix] = dv.getFloat32(4, true);\n  } else if (b.length === 6) {\n    // 本机固件初速度只回 6 字节：速度 float(大端) + 航向 uint16(大端)\n    out['speed' + suffix] = dv.getFloat32(0, false);\n    out['course' + suffix] = dv.getUint16(4, false);\n  } else {\n    // 设备把初速度参数回成空值时按 0 处理\n    out['speed' + suffix] = 0;\n    out['course' + suffix] = 0;\n  }\n}\n\ndecodePos(out.simPosRaw, 'Gps');\ndecodePos(out.gloSimPosRaw, 'GloR1');\ndecodeSpeed(out.speedCourseRaw, 'Gps');\ndecodeSpeed(out.gloSpeedRaw, 'GloR1');\n\nreturn {msg: out, metadata: metadata, msgType: msgType};"
           },
           "additionalInfo": {
-            "layoutX": 480,
-            "layoutY": 200
+            "layoutX": 845,
+            "layoutY": 256
           }
         },
         {
           "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgTimeseriesNode",
           "name": "保存遥测数据",
-          "configurationVersion": 0,
+          "configurationVersion": 1,
           "configuration": {
             "defaultTTL": 0,
             "useServerTs": false,
@@ -56,26 +56,180 @@
             }
           },
           "additionalInfo": {
+            "layoutX": 1104,
+            "layoutY": 158
+          }
+        },
+        {
+          "type": "com.jnks.iot.rule.engine.filter.JnksIotMsgTypeSwitchNode",
+          "name": "消息类型分流",
+          "configurationVersion": 0,
+          "configuration": {},
+          "additionalInfo": {
+            "layoutX": 267,
+            "layoutY": 250
+          }
+        },
+        {
+          "type": "com.jnks.iot.rule.engine.rpc.JnksIotSendRPCRequestNode",
+          "name": "RPC 请求调用",
+          "configurationVersion": 0,
+          "configuration": {
+            "timeoutInSeconds": 60
+          },
+          "additionalInfo": {
+            "layoutX": 564,
+            "layoutY": 369
+          }
+        },
+        {
+          "type": "com.jnks.iot.rule.engine.filter.JnksIotJsFilterNode",
+          "name": "仅放行诱骗状态帧",
+          "configurationVersion": 0,
+          "configuration": {
+            "scriptLang": "JS",
+            "jsScript": "return msg.gpsTxSwitch != null || msg.gloR1TxSwitch != null || msg.latitudeGps != null || msg.latitudeGloR1 != null;"
+          },
+          "additionalInfo": {
+            "description": null,
             "layoutX": 760,
-            "layoutY": 120
+            "layoutY": 480
+          }
+        },
+        {
+          "type": "com.jnks.iot.rule.engine.deduplication.JnksIotMsgDeduplicationNode",
+          "name": "30 秒节流(取最后一条)",
+          "configurationVersion": 1,
+          "configuration": {
+            "interval": 30,
+            "strategy": "LAST",
+            "maxPendingMsgs": 100,
+            "maxRetries": 3
+          },
+          "additionalInfo": {
+            "description": null,
+            "layoutX": 1000,
+            "layoutY": 480
+          }
+        },
+        {
+          "type": "com.jnks.iot.rule.engine.metadata.JnksIotGetAttributesNode",
+          "name": "读取业务编号与状态",
+          "configurationVersion": 1,
+          "configuration": {
+            "tellFailureIfAbsent": false,
+            "fetchTo": "DATA",
+            "clientAttributeNames": [
+              "gpsTxSwitch",
+              "gloR1TxSwitch"
+            ],
+            "sharedAttributeNames": [],
+            "serverAttributeNames": [
+              "deviceId"
+            ],
+            "latestTsKeyNames": [],
+            "getLatestValueWithTs": false
+          },
+          "additionalInfo": {
+            "description": null,
+            "layoutX": 1240,
+            "layoutY": 480
+          }
+        },
+        {
+          "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+          "name": "构造诱骗工作状态上报体",
+          "configurationVersion": 0,
+          "configuration": {
+            "scriptLang": "JS",
+            "jsScript": "function num(v) { return v == null || v === '' ? null : Number(v); }\nfunction pick(k) {\n  if (msg[k] != null) { return msg[k]; }\n  if (metadata[k] != null) { return metadata[k]; }\n  return null;\n}\nvar gpsRaw = pick('gpsTxSwitch');\nif (gpsRaw == null) { gpsRaw = pick('cs_gpsTxSwitch'); }\nvar gloRaw = pick('gloR1TxSwitch');\nif (gloRaw == null) { gloRaw = pick('cs_gloR1TxSwitch'); }\nvar gpsOn = num(gpsRaw);\nvar gloOn = num(gloRaw);\nvar devId = pick('ss_deviceId');\nif (devId == null) { devId = msg.deviceCode; }\nvar body = {\n  deviceId: devId,\n  deviceStatus: 1,\n  jammingState: (gpsOn === 1 || gloOn === 1) ? 1 : 0,\n  gpsLong: null,\n  gpsLat: null\n};\nreturn { msg: body, metadata: metadata, msgType: msgType };",
+            "tbelScript": null
+          },
+          "additionalInfo": {
+            "description": null,
+            "layoutX": 1480,
+            "layoutY": 480
+          }
+        },
+        {
+          "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+          "name": "上报诱骗工作状态 REST",
+          "configurationVersion": 3,
+          "configuration": {
+            "restEndpointUrlPattern": "http://192.168.222.45:9097/device/workstatus/yp/report",
+            "requestMethod": "POST",
+            "useSimpleClientHttpFactory": false,
+            "parseToPlainText": true,
+            "ignoreRequestBody": false,
+            "enableProxy": false,
+            "useSystemProxyProperties": false,
+            "proxyScheme": "",
+            "proxyHost": "",
+            "proxyPort": 0,
+            "proxyUser": "",
+            "proxyPassword": "",
+            "readTimeoutMs": 5000,
+            "maxParallelRequestsCount": 0,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "credentials": {
+              "type": "anonymous"
+            },
+            "maxInMemoryBufferSizeInKb": 256
+          },
+          "additionalInfo": {
+            "description": null,
+            "layoutX": 1720,
+            "layoutY": 480
+          }
+        },
+        {
+          "type": "com.jnks.iot.rule.engine.filter.JnksIotJsSwitchNode",
+          "name": "发射开关响应分流",
+          "configurationVersion": 0,
+          "configuration": {
+            "scriptLang": "JS",
+            "jsScript": "var ks = ['gpsTxSwitch', 'bdsTxSwitch', 'gloR1TxSwitch', 'galTxSwitch', 'gpsL2TxSwitch', 'gloR2TxSwitch',\n  'latitudeGps', 'longitudeGps', 'heightGps', 'latitudeGloR1', 'longitudeGloR1', 'heightGloR1',\n  'speedGps', 'courseGps', 'speedGloR1', 'courseGloR1'];\nfor (var i = 0; i < ks.length; i++) {\n  if (msg[ks[i]] != null) {\n    return ['attr'];\n  }\n}\nreturn ['tele'];"
+          },
+          "additionalInfo": {
+            "description": null,
+            "layoutX": 760,
+            "layoutY": 520
+          }
+        },
+        {
+          "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+          "name": "构造发射开关属性",
+          "configurationVersion": 0,
+          "configuration": {
+            "scriptLang": "JS",
+            "jsScript": "var ks = ['gpsTxSwitch', 'bdsTxSwitch', 'gloR1TxSwitch', 'galTxSwitch', 'gpsL2TxSwitch', 'gloR2TxSwitch',\n  'latitudeGps', 'longitudeGps', 'heightGps', 'latitudeGloR1', 'longitudeGloR1', 'heightGloR1',\n  'speedGps', 'courseGps', 'speedGloR1', 'courseGloR1'];\nvar out = {};\nfor (var i = 0; i < ks.length; i++) {\n  if (msg[ks[i]] != null) {\n    out[ks[i]] = msg[ks[i]];\n  }\n}\nreturn { msg: out, metadata: metadata, msgType: 'POST_ATTRIBUTES_REQUEST' };",
+            "tbelScript": null
+          },
+          "additionalInfo": {
+            "description": null,
+            "layoutX": 1000,
+            "layoutY": 640
           }
         },
         {
           "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgAttributesNode",
-          "name": "保存设备状态属性",
-          "configurationVersion": 0,
+          "name": "保存发射开关客户端属性",
+          "configurationVersion": 3,
           "configuration": {
-            "scope": "SERVER_SCOPE",
-            "notifyDevice": false,
-            "sendAttributesUpdatedNotification": false,
-            "updateAttributesOnlyOnValueChange": true,
             "processingSettings": {
               "type": "ON_EVERY_MESSAGE"
-            }
+            },
+            "scope": "CLIENT_SCOPE",
+            "notifyDevice": false,
+            "sendAttributesUpdatedNotification": false,
+            "updateAttributesOnlyOnValueChange": true
           },
           "additionalInfo": {
-            "layoutX": 760,
-            "layoutY": 300
+            "description": null,
+            "layoutX": 1240,
+            "layoutY": 640
           }
         }
       ],
@@ -87,12 +241,57 @@
         },
         {
           "fromIndex": 1,
-          "toIndex": 2,
+          "toIndex": 10,
           "type": "Success"
         },
         {
-          "fromIndex": 1,
-          "toIndex": 3,
+          "fromIndex": 3,
+          "toIndex": 0,
+          "type": "Post telemetry"
+        },
+        {
+          "fromIndex": 3,
+          "toIndex": 4,
+          "type": "RPC Request to Device"
+        },
+        {
+          "fromIndex": 5,
+          "toIndex": 6,
+          "type": "True"
+        },
+        {
+          "fromIndex": 6,
+          "toIndex": 7,
+          "type": "Success"
+        },
+        {
+          "fromIndex": 7,
+          "toIndex": 8,
+          "type": "Success"
+        },
+        {
+          "fromIndex": 8,
+          "toIndex": 9,
+          "type": "Success"
+        },
+        {
+          "fromIndex": 10,
+          "toIndex": 2,
+          "type": "tele"
+        },
+        {
+          "fromIndex": 10,
+          "toIndex": 5,
+          "type": "tele"
+        },
+        {
+          "fromIndex": 10,
+          "toIndex": 11,
+          "type": "attr"
+        },
+        {
+          "fromIndex": 11,
+          "toIndex": 12,
           "type": "Success"
         }
       ],

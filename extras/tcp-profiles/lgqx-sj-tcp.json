@@ -1,0 +1,60 @@
+{
+  "id": {
+    "entityType": "DEVICE_PROFILE",
+    "id": "20e1e510-f3a3-11f1-9e63-c730d7c783af"
+  },
+  "createdTime": 1796801738209,
+  "tenantId": {
+    "entityType": "TENANT",
+    "id": "21b8b490-c465-11f1-9109-b33b8fd7b0ce"
+  },
+  "name": "理工全盛-边缘设备配置（SJ TCP）",
+  "description": "理工全盛 SJ 边缘设备，平台作为 TCP 服务端监听 9910。NONE 分帧（整块负载含帧头），按源 IP(sourceHost) 鉴权；规则链从负载中抠出 JSON 解析。",
+  "image": null,
+  "type": "DEFAULT",
+  "transportType": "TCP",
+  "provisionType": "DISABLED",
+  "defaultRuleChainId": {
+    "entityType": "RULE_CHAIN",
+    "id": "15337a30-f3a3-11f1-9e63-c730d7c783af"
+  },
+  "defaultDashboardId": null,
+  "defaultQueueName": null,
+  "provisionDeviceKey": null,
+  "firmwareId": null,
+  "softwareId": null,
+  "externalId": null,
+  "version": 2,
+  "default": false,
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "TCP",
+      "tcpTransportConnectMode": "SERVER",
+      "tcpTransportFramingMode": "NONE",
+      "tcpFixedFrameLength": null,
+      "tcpWireAuthenticationMode": "NONE",
+      "tcpProfileServerBindPort": 9910,
+      "tcpDeferredWireAuthTokenJsonKey": null,
+      "tcpOutboundReconnectIntervalSec": null,
+      "tcpOutboundReconnectMaxAttempts": null,
+      "tcpReadIdleTimeoutSec": null,
+      "tcpOpaqueRuleEngineKey": "lgqxPayload",
+      "transportTcpDataTypeConfiguration": {
+        "transportTcpDataType": "JSON"
+      },
+      "effectiveTcpOutboundReconnectIntervalSec": 30,
+      "tcpOutboundReconnectDisabled": false,
+      "effectiveTcpOutboundReconnectMaxAttempts": 0,
+      "effectiveTcpReadIdleTimeoutSec": 0
+    },
+    "provisionConfiguration": {
+      "type": "DISABLED",
+      "provisionDeviceSecret": null
+    },
+    "alarms": [],
+    "rpcMethods": []
+  }
+}

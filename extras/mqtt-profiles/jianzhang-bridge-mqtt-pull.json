@@ -1,0 +1,77 @@
+{
+  "id": {
+    "entityType": "DEVICE_PROFILE",
+    "id": "e8c119d0-f1e5-11f1-a546-c730d7c783af"
+  },
+  "createdTime": 1796610517997,
+  "tenantId": {
+    "entityType": "TENANT",
+    "id": "21b8b490-c465-11f1-9109-b33b8fd7b0ce"
+  },
+  "name": "星辰大海-肩章设备数据配置",
+  "description": "星辰大海「肩章」低空设备数据及感知数据接入协议 v8.5.1.XA1（bridge MQTT）。平台以 MQTT 客户端身份连接统一 Broker，按 providerCode=NiYWNjNDNjNzE3MQ11 拉取三类主题：device/rid（设备工参，直接落客户端属性）、device_data（SenseData，原样落遥测键 bridgeSenseData）、device_state（设备状态，原样落遥测键 bridgeDeviceState）。原始数据先入库，再由规则链解析并推送到平台接口。MQTT_PULL 的设备级 transport 配置（brokerUrl、clientId、账号密码）在每台设备上填写；注意平台 MQTT 客户端为 MQTT 3.1，clientId 不能超过 23 字符。",
+  "image": null,
+  "type": "DEFAULT",
+  "transportType": "MQTT_PULL",
+  "provisionType": "DISABLED",
+  "defaultRuleChainId": {
+    "entityType": "RULE_CHAIN",
+    "id": "dc8737d0-f1e5-11f1-b534-fb1f45274e3a"
+  },
+  "defaultDashboardId": null,
+  "defaultQueueName": null,
+  "provisionDeviceKey": null,
+  "firmwareId": null,
+  "softwareId": null,
+  "externalId": null,
+  "version": 4,
+  "default": false,
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "MQTT_PULL",
+      "mqttTransportMode": "PULL",
+      "connectTimeoutMs": 10000,
+      "keepAliveSec": 60,
+      "cleanSession": true,
+      "reconnectIntervalMs": 5000,
+      "subscribeRequests": [
+        {
+          "id": "ba8f028a-51f1-47dd-8f9b-7b5f5882c169",
+          "name": "device",
+          "enabled": true,
+          "topic": "bridge/NiYWNjNDNjNzE3MQ11/device/rid/+",
+          "qos": 1,
+          "dataType": "CLIENT_ATTRIBUTES",
+          "telemetryPayloadKey": "bridgeDevice"
+        },
+        {
+          "id": "143b9a27-38c8-46d4-8b8b-382f173ffde7",
+          "name": "device_data",
+          "enabled": true,
+          "topic": "bridge/NiYWNjNDNjNzE3MQ11/device_data/rid/+",
+          "qos": 1,
+          "dataType": "TELEMETRY",
+          "telemetryPayloadKey": "bridgeSenseData"
+        },
+        {
+          "id": "193082fe-7cc0-4276-a192-f9375412c88a",
+          "name": "device_state",
+          "enabled": true,
+          "topic": "bridge/NiYWNjNDNjNzE3MQ11/device_state/rid/+",
+          "qos": 1,
+          "dataType": "TELEMETRY",
+          "telemetryPayloadKey": "bridgeDeviceState"
+        }
+      ]
+    },
+    "provisionConfiguration": {
+      "type": "DISABLED",
+      "provisionDeviceSecret": null
+    },
+    "alarms": [],
+    "rpcMethods": []
+  }
+}

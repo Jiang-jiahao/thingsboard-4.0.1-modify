@@ -1,0 +1,95 @@
+{
+  "name": "历正科技侦测设备（全向）配置",
+  "description": "《历正科技应用接口说明 v3.14》。平台作为 HTTP 客户端先 POST /login 获取令牌（admin/lzno1，凭证取自响应 $.token，按 Bearer 头携带），再定时 POST /rf/graphql：每 60 秒取 {devices{id class state config}}（遥测键 lzAoaPayload），每 1 秒取 {drone{...}} 无人机列表（遥测键 lzDronePayload）。本档案为纯侦测版本，不含 wideband_attack 宽频干扰反制 RPC。档案中 URL 的主机仅作占位，每台设备在「设备传输配置 → 覆盖拉取 URL」里填 https://设备IP（或填 ipOverride）。",
+  "type": "DEFAULT",
+  "transportType": "HTTP_PULL",
+  "provisionType": "DISABLED",
+  "defaultDashboardId": null,
+  "defaultQueueName": null,
+  "provisionDeviceKey": null,
+  "firmwareId": null,
+  "softwareId": null,
+  "default": false,
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "HTTP_PULL",
+      "httpTransportMode": "PULL",
+      "timeoutMs": 10000,
+      "readTimeoutMs": 10000,
+      "queryingFrequencyMs": 60000,
+      "pollRequests": [
+        {
+          "id": "lz-aoa-devices",
+          "name": "查询设备列表与状态（GraphQL devices）",
+          "enabled": true,
+          "pollUrl": "http://lz-device:3200/graphql",
+          "pollMethod": "POST",
+          "pollBody": "{\"query\":\"{devices{id class state status config}}\"}",
+          "pollHeaders": {},
+          "queryingFrequencyMs": 60000,
+          "dataType": "CLIENT_ATTRIBUTES",
+          "telemetryPayloadKey": "status",
+          "requiresAuth": true,
+          "routing": null
+        },
+        {
+          "id": "lz-aoa-drones",
+          "name": "查询无人机列表（GraphQL drone）",
+          "enabled": true,
+          "pollUrl": "http://lz-device:3200/graphql",
+          "pollMethod": "POST",
+          "pollBody": "{\"query\":\"{drone{id created_time distance speed direction height longitude latitude seen_sensor{detected_freq_khz sensor_id signal_dbm} name}}\"}",
+          "pollHeaders": {},
+          "queryingFrequencyMs": 1000,
+          "dataType": "TELEMETRY",
+          "telemetryPayloadKey": "lzDronePayload",
+          "requiresAuth": true,
+          "routing": null
+        }
+      ],
+      "pollUrl": null,
+      "pollMethod": "GET",
+      "pollBody": null,
+      "pollHeaders": {},
+      "auth": {
+        "authType": "LOGIN_TOKEN",
+        "apiKeyHeader": "X-API-Key",
+        "apiKeyValue": null,
+        "apiKeyInQuery": null,
+        "apiKeyQueryParam": "apiKey",
+        "username": null,
+        "password": null,
+        "bearerToken": null,
+        "loginUrl": "https://lz-device/login",
+        "loginMethod": "POST",
+        "loginBody": "{\"username\":\"admin\",\"password\":\"lzno1\"}",
+        "loginHeaders": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "accessTokenJsonPath": "$.token",
+        "tokenHeader": "Authorization",
+        "tokenPrefix": "Bearer",
+        "expiresInJsonPath": null,
+        "defaultTokenTtlSec": 8640000,
+        "refreshTokenJsonPath": null,
+        "refreshUrl": null,
+        "refreshMethod": "POST",
+        "refreshBodyTemplate": null,
+        "tokenUrl": null,
+        "clientId": null,
+        "clientSecret": null,
+        "scope": null,
+        "oauthUsername": null,
+        "oauthPassword": null
+      },
+      "routing": null
+    },
+    "provisionConfiguration": null,
+    "alarms": [],
+    "rpcMethods": []
+  }
+}

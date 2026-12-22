@@ -1,0 +1,148 @@
+{
+  "ruleChain": {
+    "id": {
+      "entityType": "RULE_CHAIN",
+      "id": "77c09450-ea32-11f1-b534-fb1f45274e3a"
+    },
+    "createdTime": 1795763790357,
+    "tenantId": {
+      "entityType": "TENANT",
+      "id": "21b8b490-c465-11f1-9109-b33b8fd7b0ce"
+    },
+    "name": "设备状态上报 Kafka（工单7336）",
+    "type": "CORE",
+    "firstRuleNodeId": {
+      "entityType": "RULE_NODE",
+      "id": "79841641-ea32-11f1-a546-c730d7c783af"
+    },
+    "root": false,
+    "debugMode": false,
+    "externalId": null,
+    "version": 21,
+    "configuration": null,
+    "additionalInfo": {
+      "description": "工单 #7336：把各协议链的设备工作状态统一转换为 device-status-data 契约并写入 Kafka。sourceType：scannerD→portable，jammerD→aoa，雷擎→aoa。stationId/deviceUuid 缺失整条丢弃。"
+    }
+  },
+  "metadata": {
+    "ruleChainId": {
+      "entityType": "RULE_CHAIN",
+      "id": "77c09450-ea32-11f1-b534-fb1f45274e3a"
+    },
+    "version": 21,
+    "firstNodeIndex": 1,
+    "nodes": [
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "79841640-ea32-11f1-a546-c730d7c783af"
+        },
+        "createdTime": 1795763793316,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "77c09450-ea32-11f1-b534-fb1f45274e3a"
+        },
+        "type": "com.jnks.iot.rule.engine.flow.JnksIotRuleChainOutputNode",
+        "name": "输出",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 920,
+          "layoutY": 60
+        },
+        "configuration": {}
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "79841641-ea32-11f1-a546-c730d7c783af"
+        },
+        "createdTime": 1795763793316,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "77c09450-ea32-11f1-b534-fb1f45274e3a"
+        },
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "标准化为工单格式",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 331,
+          "layoutY": 261
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// 工单 #7336：用特金上报的设备在线状态，驱动梦想小镇这批设备的状态上报。\n// 映射表：特金 DeviceId -> 目标设备（uuid / sourceType）。未在表中的特金设备忽略。\n// observedAt 取特金设备侧时间（scannerD[].tsp，特金链已转毫秒），sentAt 取平台当前时间。\nvar STATION_ID = '100201';\n// 仓梦合寓6幢-2-RID(97001) 与 华夏之心-Radar(40001) 固定上报正常，不受 link_state 影响\nvar FORCE_OK = { \"97001\": true, \"40001\": true };\nvar MAP = {\n  \"97010\": {uuid: \"97001\", sourceType: \"portable\", name: \"仓梦合寓6幢-2-RID\"},\n  \"97011\": {uuid: \"109\", sourceType: \"tdoa\", name: \"杭州云门-TDOA\"},\n  \"97012\": {uuid: \"3002\", sourceType: \"tdoa\", name: \"绿苑64幢-TDOA\"},\n  \"97013\": {uuid: \"811070260501040\", sourceType: \"portable\", name: \"仓溢东苑4幢-天智\"},\n  \"97014\": {uuid: \"199995\", sourceType: \"portable\", name: \"科技宝龙广场-EPROV2-RID\"},\n  \"97015\": {uuid: \"199982\", sourceType: \"portable\", name: \"杭师大档案馆-RID\"},\n  \"97016\": {uuid: \"811070260501005\", sourceType: \"portable\", name: \"宝龙科技城-天智\"},\n  \"97017\": {uuid: \"199985\", sourceType: \"portable\", name: \"仓溢绿苑64幢-EPROV2-RID\"},\n  \"97018\": {uuid: \"199990\", sourceType: \"portable\", name: \"中新大厦-EPROV2-RID\"},\n  \"97019\": {uuid: \"199988\", sourceType: \"portable\", name: \"瑜翠公寓1幢-EPROV2-RID\"},\n  \"97021\": {uuid: \"199978\", sourceType: \"portable\", name: \"仓前派出所-EPROV2-RID\"},\n  \"97023\": {uuid: \"40001\", sourceType: \"radar\", name: \"华夏之心-Radar\"},\n  \"97024\": {uuid: \"199996\", sourceType: \"portable\", name: \"仓梦合寓6幢-EPROO4-RID\"},\n  \"97025\": {uuid: \"199980\", sourceType: \"portable\", name: \"华夏之心-EPROV2-RID\"},\n  \"97026\": {uuid: \"199981\", sourceType: \"portable\", name: \"万通时代3幢-EPROV2-RID\"},\n  \"97027\": {uuid: \"199983\", sourceType: \"portable\", name: \"杭师大诚园6号楼-EPROV2-RID\"},\n  \"97028\": {uuid: \"199993\", sourceType: \"portable\", name: \"仓梦合寓6幢-EPROV2-RID\"},\n  \"97029\": {uuid: \"91076\", sourceType: \"portable\", name: \"仓溢绿苑31幢-RID\"},\n  \"97030\": {uuid: \"199984\", sourceType: \"portable\", name: \"昌源清苑6幢-RID\"},\n  \"97031\": {uuid: \"199987\", sourceType: \"portable\", name: \"昌源清苑-RID\"}\n};\n\nfunction numOrNull(v) {\n  if (v === null || v === undefined || v === '') { return null; }\n  var n = Number(v);\n  return (isNaN(n) || n <= 0) ? null : n;\n}\n\nvar input = msg;\nif (typeof input === 'string') {\n  try { input = JSON.parse(input); } catch (e) { input = null; }\n}\nif (input == null || typeof input !== 'object') { return []; }\nvar list = Array.isArray(input.scannerD) ? input.scannerD : [];\nvar sentAt = Date.now();\nvar batch = [];\nfor (var i = 0; i < list.length; i++) {\n  var d = list[i] || {};\n  var t = MAP[String(d.id)];\n  if (!t) { continue; }\n  var observed = numOrNull(d.tsp);\n  if (observed === null) { observed = sentAt; }\n  var link = Number(d.link_state) === 1 ? 1 : 0;\n  if (FORCE_OK[t.uuid] === true) { link = 1; }\n  batch.push({\n    msg: {\n      schemaVersion: 1,\n      sourceType: t.sourceType,\n      stationId: STATION_ID,\n      deviceUuid: t.uuid,\n      deviceId: null,\n      linkType: null,\n      networkId: null,\n      observedAt: observed,\n      sentAt: sentAt,\n      seq: null,\n      eventId: t.sourceType + '-' + t.uuid + '-' + observed,\n      stateKind: 'sample',\n      heartbeatIntervalSec: 30,\n      linkState: link,\n      statusValid: true,\n      monitoringEnabled: true,\n      powerState: null,\n      statusCode: link === 1 ? 'OK' : 'LINK_DOWN'\n    },\n    metadata: metadata,\n    msgType: msgType\n  });\n}\nreturn batch;\n"
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "79854ec0-ea32-11f1-a546-c730d7c783af"
+        },
+        "createdTime": 1795763793324,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "77c09450-ea32-11f1-b534-fb1f45274e3a"
+        },
+        "type": "com.jnks.iot.rule.engine.kafka.JnksIotKafkaNode",
+        "name": "写入 device-status-data",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1796119236640
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "externalId": null,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 560,
+          "layoutY": 60
+        },
+        "configuration": {
+          "topicPattern": "device-status-data",
+          "keyPattern": "$[stationId]|$[sourceType]|$[deviceUuid]",
+          "bootstrapServers": "192.168.220.107:29092",
+          "retries": 3,
+          "batchSize": 16384,
+          "linger": 0,
+          "bufferMemory": 33554432,
+          "acks": "-1",
+          "otherProperties": {
+            "security.protocol": "SASL_PLAINTEXT",
+            "sasl.mechanism": "SCRAM-SHA-512",
+            "sasl.jaas.config": "org.apache.kafka.common.security.scram.ScramLoginModule required username=\"app\" password=\"NgpbyiSIEcTJQlbUbD9IpzWN\";"
+          },
+          "addMetadataKeyValuesAsKafkaHeaders": false,
+          "kafkaHeadersCharset": "UTF-8"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 0,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}

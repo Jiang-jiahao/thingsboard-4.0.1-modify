@@ -1,0 +1,42 @@
+{
+  "name": "FindUAS 探测设备配置（UDP JSON）",
+  "description": "FindUAS 无人机侦测设备 UDP JSON 接入。设备每个 UDP 数据报直接发送单个 JSON（即原 0x01/0x08 目标上报的 JSON 负载，顶层含 MonitorInfo / UAVInfo / OperatorInfo），不带二进制帧头和 CRC。平台监听 UDP 端口 16001，链路鉴权为无（按设备 sourceHost 源 IP 绑定）；无 method 的 JSON 整段收在遥测键 finduasPayload 下，由「FindUAS UDP JSON 解析规则链」展开为 monitorSn/monitorName/channel/temperature 与 targetId/经纬度/高度/速度/航迹/状态/飞手位置等时序字段。导入规则链后需把该链设为本配置的默认规则链。设备传输配置须填写期望源 IP（sourceHost，与发包设备出口源 IP 一致）、下行地址与下行端口（平台要求必填，不下发时填设备 IP 与任意空闲端口即可）。",
+  "image": null,
+  "type": "DEFAULT",
+  "transportType": "UDP",
+  "provisionType": "DISABLED",
+  "defaultDashboardId": null,
+  "defaultQueueName": null,
+  "provisionDeviceKey": null,
+  "firmwareId": null,
+  "softwareId": null,
+  "default": false,
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "UDP",
+      "udpTransportFramingMode": "NONE",
+      "udpFixedFrameLength": null,
+      "udpWireAuthenticationMode": "NONE",
+      "udpProfileServerBindPort": 16001,
+      "udpDeferredWireAuthTokenJsonKey": null,
+      "udpOutboundReconnectIntervalSec": null,
+      "udpOutboundReconnectMaxAttempts": null,
+      "udpOpaqueRuleEngineKey": "finduasPayload",
+      "transportUdpDataTypeConfiguration": {
+        "transportUdpDataType": "JSON"
+      },
+      "effectiveUdpOutboundReconnectIntervalSec": 30,
+      "udpOutboundReconnectDisabled": false,
+      "effectiveUdpOutboundReconnectMaxAttempts": 0
+    },
+    "provisionConfiguration": {
+      "type": "DISABLED",
+      "provisionDeviceSecret": null
+    },
+    "alarms": [],
+    "rpcMethods": []
+  }
+}

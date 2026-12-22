@@ -1,0 +1,330 @@
+{
+  "ruleChain": {
+    "additionalInfo": {
+      "description": "云台：属性分支把 0x59 的 panAngle 输出为 horizontalAngle（已按 0.01° 换算成度），存 CLIENT_SCOPE 属性；遥测分支保留其他数值字段。"
+    },
+    "name": "YK-KBS-07 云台水平角规则链",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "externalId": null
+  },
+  "metadata": {
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "type": "com.jnks.iot.rule.engine.profile.JnksIotDeviceProfileNode",
+        "name": "设备配置节点",
+        "configurationVersion": 1,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 214,
+          "layoutY": 225
+        },
+        "configuration": {
+          "persistAlarmRulesState": false,
+          "fetchAlarmRulesStateOnStart": false
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotJsFilterNode",
+        "name": "仅放行已识别命令",
+        "configurationVersion": 0,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 200,
+          "layoutY": 350
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "if (msgType === 'RPC_CALL_FROM_SERVER_TO_DEVICE') { return true; }\nreturn msg.hexCmdProfile != null;",
+          "tbelScript": null
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotMsgTypeSwitchNode",
+        "name": "消息类型分流",
+        "configurationVersion": 0,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 552,
+          "layoutY": 299
+        },
+        "configuration": {
+          "version": 0
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "属性字段整理",
+        "configurationVersion": 0,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 562,
+          "layoutY": 573
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "\nvar out = {};\nfor (var k in msg) {\n  if (k === 'hexCmdProfile' || k === 'sync' || k === 'address') { continue; }\n  out[k] = msg[k];\n}\nif (msg.panAngle != null) {\n  out.horizontalAngle = Number(msg.panAngle);\n  delete out.panAngle;\n}\nreturn {msg: out, metadata: metadata, msgType: msgType};\n",
+          "tbelScript": null
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgAttributesNode",
+        "name": "保存属性数据",
+        "configurationVersion": 3,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 996,
+          "layoutY": 582
+        },
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "CLIENT_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "遥测字段整理",
+        "configurationVersion": 0,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 920,
+          "layoutY": 503
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "\nvar out = {};\nfor (var k in msg) {\n  if (k === 'hexCmdProfile' || k === 'sync' || k === 'address') { continue; }\n  out[k] = msg[k];\n}\nreturn {msg: out, metadata: metadata, msgType: msgType};\n",
+          "tbelScript": null
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgTimeseriesNode",
+        "name": "保存遥测数据",
+        "configurationVersion": 1,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1220,
+          "layoutY": 506
+        },
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.action.JnksIotLogNode",
+        "name": "其他消息",
+        "configurationVersion": 0,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1076,
+          "layoutY": 251
+        },
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "\nreturn '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);\n",
+          "tbelScript": "\nreturn '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);\n"
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotJsFilterNode",
+        "name": "仅状态帧(0x59)",
+        "configurationVersion": 0,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 35,
+          "layoutY": 762
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "return msg.horizontalAngle != null;",
+          "tbelScript": null
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.deduplication.JnksIotMsgDeduplicationNode",
+        "name": "30 秒节流(取最后一条)",
+        "configurationVersion": 1,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 317,
+          "layoutY": 765
+        },
+        "configuration": {
+          "interval": 30,
+          "strategy": "LAST",
+          "maxPendingMsgs": 100,
+          "maxRetries": 3
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.metadata.JnksIotGetAttributesNode",
+        "name": "读取设备属性",
+        "configurationVersion": 1,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 585,
+          "layoutY": 764
+        },
+        "configuration": {
+          "tellFailureIfAbsent": false,
+          "fetchTo": "DATA",
+          "clientAttributeNames": [
+            "ip",
+            "lon",
+            "lat",
+            "height",
+            "horizontalAngle"
+          ],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "deviceId",
+            "stationId"
+          ],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造 StrikeDXStatusVO",
+        "configurationVersion": 0,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 821,
+          "layoutY": 761
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "\nvar ang = (msg.cs_horizontalAngle != null) ? msg.cs_horizontalAngle : msg.horizontalAngle;\nvar body = {\n  station_id: msg.ss_stationId == null ? '' : String(msg.ss_stationId),\n  jammerD: [{\n    id: msg.ss_deviceId == null ? '' : String(msg.ss_deviceId),\n    ip: msg.cs_ip == null ? null : String(msg.cs_ip),\n    link_state: 1,\n    jamming_state: 0,\n    jamming_mode: 0,\n    jamming_trigger_mode: 0,\n    rtsp_address: null,\n    horizontal_heading_angle: ang == null ? null : Number(ang),\n    vertical_heading_angle: null,\n    zoom_level: null,\n    longitude: msg.cs_lon == null ? null : msg.cs_lon,\n    latitude: msg.cs_lat == null ? null : msg.cs_lat,\n    height: msg.cs_height == null ? null : msg.cs_height\n  }]\n};\nreturn {msg: body, metadata: metadata, msgType: msgType};\n",
+          "tbelScript": null
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+        "name": "上报工作状态 REST",
+        "configurationVersion": 3,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1065,
+          "layoutY": 753
+        },
+        "configuration": {
+          "restEndpointUrlPattern": "http://192.168.222.45:9097/device/workstatus/dx/report",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": true,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": "",
+          "proxyHost": "",
+          "proxyPort": 0,
+          "proxyUser": "",
+          "proxyPassword": "",
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.rpc.JnksIotSendRPCRequestNode",
+        "name": "RPC 请求调用",
+        "configurationVersion": 0,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1075,
+          "layoutY": 353
+        },
+        "configuration": {
+          "timeoutInSeconds": 60
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "True"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 5,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 7,
+        "type": "Other"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 13,
+        "type": "RPC Request to Device"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 4,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 6,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 8,
+        "toIndex": 9,
+        "type": "True"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 10,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 11,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 12,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": []
+  }
+}

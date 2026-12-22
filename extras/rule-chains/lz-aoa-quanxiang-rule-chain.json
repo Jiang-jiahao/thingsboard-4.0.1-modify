@@ -1,7 +1,7 @@
 {
   "ruleChain": {
     "additionalInfo": {
-      "description": "历正科技 AOA 全向融合汇控（接口文档 v3.14）。遥测只保存原始数据：devices 分支直接把拉取整包（lzAoaPayload）写入遥测；drone 分支先保存原始整包（lzDronePayload），再分成 AOA 与便携两类，换算频点与方向，持续时长固定 6、距离取设备上报值，分批（每批 9 条）POST 到 9802 的 AOA 与便携无人机上报接口，不维护跨轮状态。RPC 分支为直接下发：规则链收到服务端 RPC 后原样转发给设备，不做延时或自动关闭。设备需配置服务端属性 devId、stationId。"
+      "description": "历正科技 AOA 全向融合汇控（接口文档 v3.14）。Post attributes 保存原始属性后，从服务端属性 devId/status/longitude/latitude 构造状态体，依次 POST 到 9803 的全向状态接口与 AOA 状态接口（/sys/aoa/status/report 与 /sys/aoa/status/report/old）。Post telemetry 保存原始遥测，保存成功后读取设备属性并计算无人机数据，按 AOA/便携分类，换算频点与方向、持续时长固定 6、距离取设备上报值，分批（每批 9 条）POST 到 9802 的 AOA 与便携无人机上报接口。RPC 分支为直接下发。设备需配置服务端属性 devId、status、longitude、latitude、stationId。"
     },
     "name": "历正科技 AOA 全向融合汇控规则链",
     "type": "CORE",
@@ -28,17 +28,140 @@
         }
       },
       {
-        "type": "com.jnks.iot.rule.engine.filter.JnksIotJsSwitchNode",
-        "name": "遥测来源",
+        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgAttributesNode",
+        "name": "保存原始属性",
         "configurationVersion": 0,
         "configuration": {
-          "scriptLang": "JS",
-          "jsScript": "if (msg.lzDronePayload !== undefined && msg.lzDronePayload !== null) { return ['drones']; }\nif (msg.lzAoaPayload !== undefined && msg.lzAoaPayload !== null) { return ['devices']; }\nreturn [];\n",
-          "tbelScript": null
+          "scope": "CLIENT_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
         },
         "additionalInfo": {
           "description": null,
           "layoutX": 660,
+          "layoutY": 100
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.metadata.JnksIotGetAttributesNode",
+        "name": "读取属性",
+        "configurationVersion": 0,
+        "configuration": {
+          "tellFailureIfAbsent": false,
+          "fetchTo": "METADATA",
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "detectDeviceId",
+            "strikeDeviceId",
+            "stationId"
+          ],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 920,
+          "layoutY": 60
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造全向状态",
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// 全向状态：jammer 的 state 为 operational 时 1，否则 0；devId/station_id 取服务端属性\nfunction pickServer(k) {\n  if (metadata['ss_' + k] != null) { return metadata['ss_' + k]; }\n  if (metadata[k] != null) { return metadata[k]; }\n  if (msg[k] != null) { return msg[k]; }\n  return null;\n}\nvar raw = msg.lzAoaPayload;\nif (raw === undefined || raw === null) {\n  raw = msg;\n}\nif (typeof raw === 'string') {\n  try { raw = JSON.parse(raw); } catch (e) { raw = null; }\n}\nif (raw && typeof raw.data === 'string') {\n  try { raw = JSON.parse(raw.data); } catch (e) { }\n}\nvar devices = [];\nif (raw && raw.data && raw.data.devices) {\n  devices = raw.data.devices;\n} else if (raw && raw.devices) {\n  devices = raw.devices;\n}\nvar loc = null;\nfor (var i = 0; i < devices.length; i++) {\n  var d = devices[i] || {};\n  if (d['class'] === 'controller') {\n    var cfg = d.config;\n    if (typeof cfg === 'string') {\n      try { cfg = JSON.parse(cfg); } catch (e) { cfg = null; }\n    }\n    if (cfg && cfg.geo_location) { loc = cfg.geo_location; }\n  }\n}\n\nvar status = 0;\nfor (var i = 0; i < devices.length; i++) {\n  var d = devices[i] || {};\n  if (d['class'] === 'jammer') {\n    status = d.state === 'operational' ? 1 : 0;\n  }\n}\nvar strikeId = pickServer('strikeDeviceId');\nvar stationId = pickServer('stationId');\nvar body = {\n  station_id: stationId != null ? String(stationId) : '',\n  status: devices.length === 0 ? 0 : status,\n  devId: strikeId != null ? String(strikeId) : ''\n};\nreturn { msg: body, metadata: metadata, msgType: msgType };\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1180,
+          "layoutY": 20
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+        "name": "上报全向状态",
+        "configurationVersion": 0,
+        "configuration": {
+          "restEndpointUrlPattern": "http://192.168.222.100:9803/sys/aoa/status/report",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": true,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": "",
+          "proxyHost": "",
+          "proxyPort": 0,
+          "proxyUser": "",
+          "proxyPassword": "",
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1440,
+          "layoutY": 20
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造 AOA 状态",
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// AOA 状态：sensor 停机视为异常；设备 ID 取服务端属性 ss_detectDeviceId\nfunction pickServer(k) {\n  if (metadata['ss_' + k] != null) { return metadata['ss_' + k]; }\n  if (metadata[k] != null) { return metadata[k]; }\n  if (msg[k] != null) { return msg[k]; }\n  return null;\n}\nvar raw = msg.lzAoaPayload;\nif (raw === undefined || raw === null) {\n  raw = msg;\n}\nif (typeof raw === 'string') {\n  try { raw = JSON.parse(raw); } catch (e) { raw = null; }\n}\nif (raw && typeof raw.data === 'string') {\n  try { raw = JSON.parse(raw.data); } catch (e) { }\n}\nvar devices = [];\nif (raw && raw.data && raw.data.devices) {\n  devices = raw.data.devices;\n} else if (raw && raw.devices) {\n  devices = raw.devices;\n}\nvar loc = null;\nfor (var i = 0; i < devices.length; i++) {\n  var d = devices[i] || {};\n  if (d['class'] === 'controller') {\n    var cfg = d.config;\n    if (typeof cfg === 'string') {\n      try { cfg = JSON.parse(cfg); } catch (e) { cfg = null; }\n    }\n    if (cfg && cfg.geo_location) { loc = cfg.geo_location; }\n  }\n}\n\nvar status = 1;\nfor (var i = 0; i < devices.length; i++) {\n  var d = devices[i] || {};\n  if (d['class'] === 'sensor' && d.state === 'halt') {\n    status = 0;\n    break;\n  }\n}\nvar detectId = pickServer('detectDeviceId');\nvar body = {\n  devId: detectId != null ? String(detectId) : '',\n  status: devices.length === 0 ? 0 : status\n};\n\n// 北向角：取 class=sensor 且 id=2 的传感器 status.heading，无该传感器则不上报\nvar northboundAngle = null;\nfor (var i = 0; i < devices.length; i++) {\n  var d = devices[i] || {};\n  if (d['class'] !== 'sensor' || String(d.id) !== '2') { continue; }\n  var sensorStatus = d.status;\n  if (typeof sensorStatus === 'string') {\n    try { sensorStatus = JSON.parse(sensorStatus); } catch (e) { sensorStatus = null; }\n  }\n  if (sensorStatus && sensorStatus.heading != null && sensorStatus.heading !== '') {\n    var angle = parseFloat(sensorStatus.heading);\n    if (!isNaN(angle) && angle >= 0) { northboundAngle = angle; }\n  }\n  break;\n}\nif (northboundAngle != null) { body.northboundAngle = northboundAngle; }\nif (devices.length > 0 && loc) {\n  var lng = parseFloat(loc.lng);\n  var lat = parseFloat(loc.lat);\n  if (!isNaN(lng)) { body.longitude = lng; }\n  if (!isNaN(lat)) { body.latitude = lat; }\n}\nreturn { msg: body, metadata: metadata, msgType: msgType };\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1180,
+          "layoutY": 120
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+        "name": "上报 AOA 状态",
+        "configurationVersion": 0,
+        "configuration": {
+          "restEndpointUrlPattern": "http://192.168.222.100:9803/sys/aoa/status/report/old",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": true,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": "",
+          "proxyHost": "",
+          "proxyPort": 0,
+          "proxyUser": "",
+          "proxyPassword": "",
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1440,
           "layoutY": 120
         }
       },
@@ -56,24 +179,7 @@
         "additionalInfo": {
           "description": null,
           "layoutX": 920,
-          "layoutY": 60
-        }
-      },
-      {
-        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgTimeseriesNode",
-        "name": "保存原始无人机遥测",
-        "configurationVersion": 0,
-        "configuration": {
-          "defaultTTL": 0,
-          "useServerTs": false,
-          "processingSettings": {
-            "type": "ON_EVERY_MESSAGE"
-          }
-        },
-        "additionalInfo": {
-          "description": null,
-          "layoutX": 920,
-          "layoutY": 180
+          "layoutY": 200
         }
       },
       {
@@ -82,7 +188,7 @@
         "configurationVersion": 0,
         "configuration": {
           "tellFailureIfAbsent": false,
-          "fetchTo": "DATA",
+          "fetchTo": "METADATA",
           "clientAttributeNames": [],
           "sharedAttributeNames": [],
           "serverAttributeNames": [
@@ -95,7 +201,7 @@
         "additionalInfo": {
           "description": null,
           "layoutX": 1180,
-          "layoutY": 180
+          "layoutY": 200
         }
       },
       {
@@ -104,13 +210,13 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "JS",
-          "jsScript": "// 输入：无人机整包落在 lzDronePayload；设备属性 devId、stationId；距离取设备上报的 distance，持续时长固定 6，不维护跨轮状态\nvar raw = msg.lzDronePayload;\nif (typeof raw === 'string') {\n  try { raw = JSON.parse(raw); } catch (e) { raw = null; }\n}\nvar drones = (raw && raw.data && raw.data.drone) ? raw.data.drone : [];\nvar nowMs = Date.now();\nvar nowSec = Math.floor(nowMs / 1000);\n\nfunction num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }\nfunction pad(n, len) { var s = '' + n; while (s.length < len) { s = '0' + s; } return s; }\nfunction fmtLocal(ms) {\n  var d = new Date(ms);\n  return '' + d.getFullYear() + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) +\n    pad(d.getHours(), 2) + pad(d.getMinutes(), 2) + pad(d.getSeconds(), 2) + pad(d.getMilliseconds(), 3);\n}\nfunction parseIsoSec(s) {\n  var m = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})?/.exec(String(s || ''));\n  if (!m) { return nowSec; }\n  var ms = Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10),\n    parseInt(m[4], 10), parseInt(m[5], 10), parseInt(m[6], 10));\n  var tz = m[7];\n  if (tz && tz !== 'Z') {\n    var sign = tz.charAt(0) === '-' ? -1 : 1;\n    var hm = tz.substring(1).split(':');\n    ms -= sign * (parseInt(hm[0], 10) * 60 + parseInt(hm[1], 10)) * 60000;\n  }\n  return Math.floor(ms / 1000);\n}\nvar devId = msg.devId != null ? String(msg.devId) : '';\nvar stationId = msg.stationId != null ? String(msg.stationId) : '';\n\nvar aoa = [];\nvar portable = [];\nfor (var i = 0; i < drones.length; i++) {\n  var d = drones[i] || {};\n  var id = d.id != null ? String(d.id) : '';\n  var lng = num(d.longitude);\n  var lat = num(d.latitude);\n  if (lng === 0 || lat === 0) { continue; }\n\n  var sensor = null;\n  var ss = d.seen_sensor;\n  if (ss) {\n    if (typeof ss === 'string') {\n      try { ss = JSON.parse(ss); } catch (e) { ss = null; }\n    }\n    if (ss && ss.length > 0) { sensor = ss[0]; }\n  }\n  var channel = 0;\n  if (sensor && sensor.detected_freq_khz != null) {\n    var freq = String(sensor.detected_freq_khz);\n    if (freq.charAt(0) === '2' || freq.charAt(0) === '5') {\n      channel = parseFloat(freq.charAt(0) + '.' + freq.substring(1));\n    } else {\n      channel = parseFloat(freq);\n    }\n    if (isNaN(channel)) { channel = 0; }\n  }\n\n  var direction = num(d.direction);\n  var reportedDistance = num(d.distance);\n\n  if (direction >= 0 && reportedDistance >= 0 && id.length <= 15 && /[a-z]/.test(id)) {\n    var dir = direction % 360;\n    aoa.push({\n      devId: devId,\n      batchno: String(parseIsoSec(d.created_time)),\n      distance: reportedDistance,\n      lasting_time: 6,\n      direction: dir < 0 ? 360 - dir : dir,\n      channel: channel,\n      model: d.name != null ? String(d.name) : ''\n    });\n  } else if (lat > 0 && lng > 0 && id.length > 10 && /[A-Z]/.test(id)) {\n    var intrusionStart = fmtLocal(nowMs);\n    var model = d.name != null ? String(d.name) : '';\n    portable.push({\n      scanID: [{ id: devId }],\n      detect_type: 1,\n      intrusion_start_time: intrusionStart,\n      batch_num: intrusionStart + '00',\n      longitude: lng,\n      latitude: lat,\n      height: num(d.height),\n      distance: reportedDistance,\n      frequency: channel,\n      bandwidth: 0,\n      speed: num(d.speed),\n      model: model,\n      type: model.indexOf('rc') >= 0 ? 0 : 1,\n      lasting_time: 6,\n      drone_uuid: id\n    });\n  }\n}\n\nreturn {\n  msg: {\n    aoa: aoa,\n    portable: portable,\n    stationId: stationId,\n    droneCount: drones.length,\n    aoaCount: aoa.length,\n    portableCount: portable.length\n  },\n  metadata: metadata,\n  msgType: msgType\n};\n",
+          "jsScript": "// 输入：无人机整包落在 lzDronePayload；设备属性 devId、stationId；距离取设备上报的 distance，持续时长固定 6，不维护跨轮状态\nvar raw = msg.lzDronePayload;\nif (typeof raw === 'string') {\n  try { raw = JSON.parse(raw); } catch (e) { raw = null; }\n}\nvar drones = (raw && raw.data && raw.data.drone) ? raw.data.drone : [];\nvar nowMs = Date.now();\nvar nowSec = Math.floor(nowMs / 1000);\n\nfunction num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }\nfunction pad(n, len) { var s = '' + n; while (s.length < len) { s = '0' + s; } return s; }\nfunction fmtLocal(ms) {\n  var d = new Date(ms);\n  return '' + d.getFullYear() + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) +\n    pad(d.getHours(), 2) + pad(d.getMinutes(), 2) + pad(d.getSeconds(), 2) + pad(d.getMilliseconds(), 3);\n}\nfunction parseIsoSec(s) {\n  var m = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})?/.exec(String(s || ''));\n  if (!m) { return nowSec; }\n  var ms = Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10),\n    parseInt(m[4], 10), parseInt(m[5], 10), parseInt(m[6], 10));\n  var tz = m[7];\n  if (tz && tz !== 'Z') {\n    var sign = tz.charAt(0) === '-' ? -1 : 1;\n    var hm = tz.substring(1).split(':');\n    ms -= sign * (parseInt(hm[0], 10) * 60 + parseInt(hm[1], 10)) * 60000;\n  }\n  return Math.floor(ms / 1000);\n}\nvar devId = metadata.ss_devId != null ? String(metadata.ss_devId)\n  : (msg.devId != null ? String(msg.devId) : '');\nvar stationId = metadata.ss_stationId != null ? String(metadata.ss_stationId)\n  : (msg.stationId != null ? String(msg.stationId) : '');\n\nvar aoa = [];\nvar portable = [];\nfor (var i = 0; i < drones.length; i++) {\n  var d = drones[i] || {};\n  var id = d.id != null ? String(d.id) : '';\n  var lng = num(d.longitude);\n  var lat = num(d.latitude);\n  if (lng === 0 || lat === 0) { continue; }\n\n  var sensor = null;\n  var ss = d.seen_sensor;\n  if (ss) {\n    if (typeof ss === 'string') {\n      try { ss = JSON.parse(ss); } catch (e) { ss = null; }\n    }\n    if (ss && ss.length > 0) { sensor = ss[0]; }\n  }\n  var channel = 0;\n  if (sensor && sensor.detected_freq_khz != null) {\n    var freq = String(sensor.detected_freq_khz);\n    if (freq.charAt(0) === '2' || freq.charAt(0) === '5') {\n      channel = parseFloat(freq.charAt(0) + '.' + freq.substring(1));\n    } else {\n      channel = parseFloat(freq);\n    }\n    if (isNaN(channel)) { channel = 0; }\n  }\n\n  var direction = num(d.direction);\n  var reportedDistance = num(d.distance);\n\n  if (direction >= 0 && reportedDistance >= 0 && id.length <= 15 && /[a-z]/.test(id)) {\n    var dir = direction % 360;\n    aoa.push({\n      devId: devId,\n      batchno: String(parseIsoSec(d.created_time)),\n      distance: reportedDistance,\n      lasting_time: 6,\n      direction: dir < 0 ? 360 - dir : dir,\n      channel: channel,\n      model: d.name != null ? String(d.name) : ''\n    });\n  } else if (lat > 0 && lng > 0 && id.length > 10 && /[A-Z]/.test(id)) {\n    var intrusionStart = fmtLocal(nowMs);\n    var model = d.name != null ? String(d.name) : '';\n    portable.push({\n      scanID: [{ id: devId }],\n      detect_type: 1,\n      intrusion_start_time: intrusionStart,\n      batch_num: intrusionStart + '00',\n      longitude: lng,\n      latitude: lat,\n      height: num(d.height),\n      distance: reportedDistance,\n      frequency: channel,\n      bandwidth: 0,\n      speed: num(d.speed),\n      model: model,\n      type: model.indexOf('rc') >= 0 ? 0 : 1,\n      lasting_time: 6,\n      drone_uuid: id\n    });\n  }\n}\n\nreturn {\n  msg: {\n    aoa: aoa,\n    portable: portable,\n    stationId: stationId,\n    droneCount: drones.length,\n    aoaCount: aoa.length,\n    portableCount: portable.length\n  },\n  metadata: metadata,\n  msgType: msgType\n};\n",
           "tbelScript": null
         },
         "additionalInfo": {
           "description": null,
-          "layoutX": 1180,
-          "layoutY": 180
+          "layoutX": 1440,
+          "layoutY": 200
         }
       },
       {
@@ -124,8 +230,8 @@
         },
         "additionalInfo": {
           "description": null,
-          "layoutX": 1440,
-          "layoutY": 180
+          "layoutX": 1700,
+          "layoutY": 200
         }
       },
       {
@@ -139,8 +245,8 @@
         },
         "additionalInfo": {
           "description": null,
-          "layoutX": 1700,
-          "layoutY": 80
+          "layoutX": 1960,
+          "layoutY": 140
         }
       },
       {
@@ -172,8 +278,8 @@
         },
         "additionalInfo": {
           "description": null,
-          "layoutX": 1960,
-          "layoutY": 80
+          "layoutX": 2220,
+          "layoutY": 140
         }
       },
       {
@@ -187,8 +293,8 @@
         },
         "additionalInfo": {
           "description": null,
-          "layoutX": 1700,
-          "layoutY": 200
+          "layoutX": 1960,
+          "layoutY": 260
         }
       },
       {
@@ -220,8 +326,8 @@
         },
         "additionalInfo": {
           "description": null,
-          "layoutX": 1960,
-          "layoutY": 200
+          "layoutX": 2220,
+          "layoutY": 260
         }
       },
       {
@@ -272,41 +378,46 @@
       {
         "fromIndex": 0,
         "toIndex": 1,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 7,
         "type": "Post telemetry"
       },
       {
         "fromIndex": 0,
-        "toIndex": 11,
+        "toIndex": 15,
         "type": "RPC Request to Device"
       },
       {
         "fromIndex": 0,
-        "toIndex": 12,
+        "toIndex": 16,
         "type": "RPC Request from Device"
       },
       {
         "fromIndex": 0,
-        "toIndex": 13,
+        "toIndex": 17,
         "type": "Other"
       },
       {
         "fromIndex": 1,
         "toIndex": 2,
-        "type": "devices"
+        "type": "Success"
       },
       {
-        "fromIndex": 1,
+        "fromIndex": 2,
         "toIndex": 3,
-        "type": "drones"
+        "type": "Success"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 5,
+        "type": "Success"
       },
       {
         "fromIndex": 3,
         "toIndex": 4,
-        "type": "Success"
-      },
-      {
-        "fromIndex": 4,
-        "toIndex": 5,
         "type": "Success"
       },
       {
@@ -315,23 +426,38 @@
         "type": "Success"
       },
       {
-        "fromIndex": 6,
-        "toIndex": 7,
-        "type": "aoa"
-      },
-      {
-        "fromIndex": 6,
-        "toIndex": 9,
-        "type": "portable"
-      },
-      {
         "fromIndex": 7,
         "toIndex": 8,
         "type": "Success"
       },
       {
+        "fromIndex": 8,
+        "toIndex": 9,
+        "type": "Success"
+      },
+      {
         "fromIndex": 9,
         "toIndex": 10,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 11,
+        "type": "aoa"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 13,
+        "type": "portable"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 12,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 14,
         "type": "Success"
       }
     ],

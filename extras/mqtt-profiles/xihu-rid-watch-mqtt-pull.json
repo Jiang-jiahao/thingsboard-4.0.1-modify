@@ -1,0 +1,59 @@
+{
+  "id": {
+    "entityType": "DEVICE_PROFILE",
+    "id": "0e2809a0-f226-11f1-a546-c730d7c783af"
+  },
+  "createdTime": 1796638068538,
+  "tenantId": {
+    "entityType": "TENANT",
+    "id": "21b8b490-c465-11f1-9109-b33b8fd7b0ce"
+  },
+  "name": "西湖景区-RID手表接入（MQTT）",
+  "description": "西湖景区 RID 手表 MQTT 协议。平台作为 MQTT 客户端订阅 bluetooth-drone-monitoring/+（后缀为设备SN），报文按 method=rid/heartbeat 分流；原始报文不单独落库，rid 按设备SN写遥测，heartbeat 按设备SN写属性，推送按设备SN查 deviceStationMap 得到防区。设备级 transport（brokerUrl/clientId/账号密码）在设备上配置；MQTT clientId 不超过 23 字符。",
+  "image": null,
+  "type": "DEFAULT",
+  "transportType": "MQTT_PULL",
+  "provisionType": "DISABLED",
+  "defaultRuleChainId": {
+    "entityType": "RULE_CHAIN",
+    "id": "056d8a60-f226-11f1-b534-fb1f45274e3a"
+  },
+  "defaultDashboardId": null,
+  "defaultQueueName": null,
+  "provisionDeviceKey": null,
+  "firmwareId": null,
+  "softwareId": null,
+  "externalId": null,
+  "version": 1,
+  "default": false,
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "MQTT_PULL",
+      "mqttTransportMode": "PULL",
+      "connectTimeoutMs": 10000,
+      "keepAliveSec": 60,
+      "cleanSession": true,
+      "reconnectIntervalMs": 5000,
+      "subscribeRequests": [
+        {
+          "id": "a1989a10-4383-4d7e-9dd6-e026ee2c4810",
+          "name": "rid",
+          "enabled": true,
+          "topic": "bluetooth-drone-monitoring/+",
+          "qos": 1,
+          "dataType": "TELEMETRY",
+          "telemetryPayloadKey": "xhjqMsg"
+        }
+      ]
+    },
+    "provisionConfiguration": {
+      "type": "DISABLED",
+      "provisionDeviceSecret": null
+    },
+    "alarms": [],
+    "rpcMethods": []
+  }
+}

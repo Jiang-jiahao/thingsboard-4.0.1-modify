@@ -1,0 +1,114 @@
+{
+  "name": "亿思德 EXD26-20T ADS-B 接收机设备配置（串口服务器 TCP 接入）",
+  "description": "亿思德 EXD26-20T 小型工业级串口 ADS-B 接收机（UART TTL，9600–921600，默认 921600，n,8,1），经串口服务器（USR-TCP232 等）转 TCP 后接入本平台，默认监听 2001 端口。设备输出为 ASCII 文本行，平台按 LINE（换行）分帧：Mode 0 输出 $ICAO,呼号,纬度,经度,高度,航速,航向,爬升率,校验码#，Mode 1 输出 *DF17/DF18 原始报文。整行收在遥测键 exd26Payload 下，由「EXD26-20T ADS-B 数据解析规则链」拆标量并推送 RocketMQ。链路无令牌：设备（或串口服务器）需在设备传输配置里用 sourceHost 绑定源 IP 完成静默建会话。下行配置指令（VS00/VS01/VS02/VS03/VS11/VS12/VS13/VS14）以 CUSTOM_JSON 纯文本负载原样下发，平台自动补 CRLF；带参数的设置类方法调用时可传完整文本覆盖默认负载。导入后需把对应规则链设为该配置的默认规则链。",
+  "image": null,
+  "type": "DEFAULT",
+  "transportType": "TCP",
+  "provisionType": "DISABLED",
+  "defaultDashboardId": null,
+  "defaultQueueName": null,
+  "provisionDeviceKey": null,
+  "firmwareId": null,
+  "softwareId": null,
+  "default": false,
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "TCP",
+      "tcpTransportConnectMode": "SERVER",
+      "tcpTransportFramingMode": "LINE",
+      "tcpFixedFrameLength": null,
+      "tcpWireAuthenticationMode": "NONE",
+      "tcpProfileServerBindPort": 2001,
+      "tcpDeferredWireAuthTokenJsonKey": null,
+      "tcpOutboundReconnectIntervalSec": null,
+      "tcpOutboundReconnectMaxAttempts": null,
+      "tcpReadIdleTimeoutSec": null,
+      "tcpOpaqueRuleEngineKey": "exd26Payload",
+      "transportTcpDataTypeConfiguration": {
+        "transportTcpDataType": "ASCII"
+      }
+    },
+    "provisionConfiguration": {
+      "type": "DISABLED",
+      "provisionDeviceSecret": null
+    },
+    "alarms": [],
+    "rpcMethods": [
+      {
+        "id": "queryVersion",
+        "displayName": "查询固件版本（VS00）",
+        "oneWay": true,
+        "timeoutMs": 10000,
+        "bindingType": "CUSTOM_JSON",
+        "paramMap": {},
+        "paramsTemplateJson": "VS00,#"
+      },
+      {
+        "id": "queryWorkMode",
+        "displayName": "查询工作模式（VS01）",
+        "oneWay": true,
+        "timeoutMs": 10000,
+        "bindingType": "CUSTOM_JSON",
+        "paramMap": {},
+        "paramsTemplateJson": "VS01,#"
+      },
+      {
+        "id": "queryCollisionParams",
+        "displayName": "查询碰撞检测参数（VS02）",
+        "oneWay": true,
+        "timeoutMs": 10000,
+        "bindingType": "CUSTOM_JSON",
+        "paramMap": {},
+        "paramsTemplateJson": "VS02,#"
+      },
+      {
+        "id": "queryPosition",
+        "displayName": "查询模块当前定位（VS03）",
+        "oneWay": true,
+        "timeoutMs": 10000,
+        "bindingType": "CUSTOM_JSON",
+        "paramMap": {},
+        "paramsTemplateJson": "VS03,#"
+      },
+      {
+        "id": "setWorkMode",
+        "displayName": "设置工作模式（VS11，默认 Mode 1 明文输出）",
+        "oneWay": true,
+        "timeoutMs": 10000,
+        "bindingType": "CUSTOM_JSON",
+        "paramMap": {},
+        "paramsTemplateJson": "VS11,1#"
+      },
+      {
+        "id": "setCollisionParams",
+        "displayName": "设置碰撞检测参数（VS12，灵敏度/高度/半径/速度）",
+        "oneWay": true,
+        "timeoutMs": 10000,
+        "bindingType": "CUSTOM_JSON",
+        "paramMap": {},
+        "paramsTemplateJson": "VS12,0,1000,50000,100#"
+      },
+      {
+        "id": "setPosition",
+        "displayName": "设置模块当前定位（VS13，纬度/经度/高度）",
+        "oneWay": true,
+        "timeoutMs": 10000,
+        "bindingType": "CUSTOM_JSON",
+        "paramMap": {},
+        "paramsTemplateJson": "VS13,22.56,113.87,123#"
+      },
+      {
+        "id": "setBaudRate",
+        "displayName": "设置波特率（VS14，默认 3=921600）",
+        "oneWay": true,
+        "timeoutMs": 10000,
+        "bindingType": "CUSTOM_JSON",
+        "paramMap": {},
+        "paramsTemplateJson": "VS14,3#"
+      }
+    ]
+  }
+}

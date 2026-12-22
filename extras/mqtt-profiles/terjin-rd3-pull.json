@@ -104,7 +104,7 @@
         "requiresAuth": null,
         "mqttRequestTopic": "server/chan/${params.stationId}/api/jammer",
         "mqttResponseTopic": "server/chan/${params.stationId}/api/jammer/response",
-        "mqttPayloadTemplate": "${params}",
+        "mqttPayloadTemplate": "${params.body}",
         "mqttQos": 1
       },
       {

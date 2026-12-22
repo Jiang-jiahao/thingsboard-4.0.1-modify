@@ -1,0 +1,86 @@
+{
+  "id": {
+    "entityType": "DEVICE_PROFILE",
+    "id": "abf74930-f2f7-11f1-b534-fb1f45274e3a"
+  },
+  "createdTime": 1796728098115,
+  "tenantId": {
+    "entityType": "TENANT",
+    "id": "21b8b490-c465-11f1-9109-b33b8fd7b0ce"
+  },
+  "name": "铁塔平台设备配置（订阅）",
+  "description": "铁塔 RID / ADS-B / 频谱 MQTT 订阅接入。属性与遥测均按 key=设备ID，value=设备状态/遥测数据。",
+  "image": null,
+  "type": "DEFAULT",
+  "transportType": "MQTT_PULL",
+  "provisionType": "DISABLED",
+  "defaultRuleChainId": {
+    "entityType": "RULE_CHAIN",
+    "id": "a6742730-f2f7-11f1-b534-fb1f45274e3a"
+  },
+  "defaultDashboardId": null,
+  "defaultQueueName": null,
+  "provisionDeviceKey": null,
+  "firmwareId": null,
+  "softwareId": null,
+  "externalId": null,
+  "version": 1,
+  "default": false,
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "MQTT_PULL",
+      "mqttTransportMode": "PULL",
+      "connectTimeoutMs": 10000,
+      "keepAliveSec": 60,
+      "cleanSession": true,
+      "reconnectIntervalMs": 5000,
+      "subscribeRequests": [
+        {
+          "id": "c22ffbde-2200-4990-8c9e-4d73fb5b7f07",
+          "name": "tieta_rid",
+          "enabled": true,
+          "topic": "rid/device/+/info",
+          "qos": 1,
+          "dataType": "TELEMETRY",
+          "telemetryPayloadKey": "tietaMsg"
+        },
+        {
+          "id": "3fe08b8d-cf1f-4e9a-9831-ebd0156d4db9",
+          "name": "tieta_adsb",
+          "enabled": true,
+          "topic": "ads-b/device/+/info",
+          "qos": 1,
+          "dataType": "TELEMETRY",
+          "telemetryPayloadKey": "tietaMsg"
+        },
+        {
+          "id": "a66503c6-d715-4a56-8bd9-849e4f3eb8a7",
+          "name": "tieta_spectrum",
+          "enabled": true,
+          "topic": "third/hjus48/info",
+          "qos": 1,
+          "dataType": "TELEMETRY",
+          "telemetryPayloadKey": "tietaMsg"
+        },
+        {
+          "id": "8d409bfb-4a34-495c-ba0e-478b2e922ba2",
+          "name": "tieta_spectrum_status",
+          "enabled": true,
+          "topic": "third/jienengpinpu/info",
+          "qos": 1,
+          "dataType": "TELEMETRY",
+          "telemetryPayloadKey": "tietaMsg"
+        }
+      ]
+    },
+    "provisionConfiguration": {
+      "type": "DISABLED",
+      "provisionDeviceSecret": null
+    },
+    "alarms": [],
+    "rpcMethods": []
+  }
+}

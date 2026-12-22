@@ -1,0 +1,59 @@
+{
+  "id": {
+    "entityType": "DEVICE_PROFILE",
+    "id": "3e50a6e0-f204-11f1-a546-c730d7c783af"
+  },
+  "createdTime": 1796623546446,
+  "tenantId": {
+    "entityType": "TENANT",
+    "id": "21b8b490-c465-11f1-9109-b33b8fd7b0ce"
+  },
+  "name": "成都凌界天行-RID侦测肩灯接入（MQTT）",
+  "description": "成都凌界天行 RID 侦测肩灯 MQTT 协议。平台以 MQTT 客户端连接厂商 Broker，订阅 {平台ClientID}/{设备ClientID}/Device（平台 ClientID=ljtxplatform，设备 ClientID 形如 RID_Device_{SN}），报文按 JSON 原样落遥测键 ljtxFrame，再由规则链按 frame_type 解析并推送。设备级 transport 配置（brokerUrl/clientId/账号密码）在每台设备上填写；平台 MQTT 客户端为 MQTT 3.1，clientId 不超过 23 字符，且不要与旧平台的 ljtxplatform 冲突。",
+  "image": null,
+  "type": "DEFAULT",
+  "transportType": "MQTT_PULL",
+  "provisionType": "DISABLED",
+  "defaultRuleChainId": {
+    "entityType": "RULE_CHAIN",
+    "id": "359a1f40-f204-11f1-b534-fb1f45274e3a"
+  },
+  "defaultDashboardId": null,
+  "defaultQueueName": null,
+  "provisionDeviceKey": null,
+  "firmwareId": null,
+  "softwareId": null,
+  "externalId": null,
+  "version": 1,
+  "default": false,
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "MQTT_PULL",
+      "mqttTransportMode": "PULL",
+      "connectTimeoutMs": 10000,
+      "keepAliveSec": 30,
+      "cleanSession": true,
+      "reconnectIntervalMs": 5000,
+      "subscribeRequests": [
+        {
+          "id": "6782e513-22d0-495d-a738-2d7808f03247",
+          "name": "device",
+          "enabled": true,
+          "topic": "ljtxplatform/+/Device",
+          "qos": 2,
+          "dataType": "TELEMETRY",
+          "telemetryPayloadKey": "ljtxFrame"
+        }
+      ]
+    },
+    "provisionConfiguration": {
+      "type": "DISABLED",
+      "provisionDeviceSecret": null
+    },
+    "alarms": [],
+    "rpcMethods": []
+  }
+}

@@ -1,0 +1,740 @@
+{
+  "ruleChain": {
+    "id": {
+      "entityType": "RULE_CHAIN",
+      "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+    },
+    "createdTime": 1797305711385,
+    "tenantId": {
+      "entityType": "TENANT",
+      "id": "21b8b490-c465-11f1-9109-b33b8fd7b0ce"
+    },
+    "name": "历正科技侦测设备（全向）规则链",
+    "type": "CORE",
+    "firstRuleNodeId": {
+      "entityType": "RULE_NODE",
+      "id": "a37aff40-f838-11f1-a16b-8f27ea90bb25"
+    },
+    "root": false,
+    "debugMode": false,
+    "externalId": null,
+    "version": 3,
+    "configuration": null,
+    "additionalInfo": null
+  },
+  "metadata": {
+    "ruleChainId": {
+      "entityType": "RULE_CHAIN",
+      "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+    },
+    "version": 3,
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37aff40-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756980,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotMsgTypeSwitchNode",
+        "name": "消息类型分流",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "configuration": {
+          "version": 0
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 171,
+          "layoutY": 327
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37b2650-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756981,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgTimeseriesNode",
+        "name": "保存原始遥测",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "externalId": null,
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 659,
+          "layoutY": 216
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37b4d60-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756982,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.metadata.JnksIotGetAttributesNode",
+        "name": "读取设备属性",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "externalId": null,
+        "configuration": {
+          "tellFailureIfAbsent": false,
+          "fetchTo": "METADATA",
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "stationId",
+            "detectDeviceId"
+          ],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 707,
+          "layoutY": 521
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37b4d61-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756982,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "计算无人机上报数据",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// 输入：无人机整包落在 lzDronePayload；设备属性 devId、stationId；距离取设备上报的 distance，持续时长固定 6，不维护跨轮状态\nvar raw = msg.lzDronePayload;\nif (typeof raw === 'string') {\n  try { raw = JSON.parse(raw); } catch (e) { raw = null; }\n}\nvar drones = (raw && raw.data && raw.data.drone) ? raw.data.drone : [];\nvar nowMs = Date.now();\nvar nowSec = Math.floor(nowMs / 1000);\n\nfunction num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }\nfunction pad(n, len) { var s = '' + n; while (s.length < len) { s = '0' + s; } return s; }\nfunction fmtLocal(ms) {\n  var d = new Date(ms);\n  return '' + d.getFullYear() + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) +\n    pad(d.getHours(), 2) + pad(d.getMinutes(), 2) + pad(d.getSeconds(), 2) + pad(d.getMilliseconds(), 3);\n}\nfunction parseIsoSec(s) {\n  var m = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})?/.exec(String(s || ''));\n  if (!m) { return nowSec; }\n  var ms = Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10),\n    parseInt(m[4], 10), parseInt(m[5], 10), parseInt(m[6], 10));\n  var tz = m[7];\n  if (tz && tz !== 'Z') {\n    var sign = tz.charAt(0) === '-' ? -1 : 1;\n    var hm = tz.substring(1).split(':');\n    ms -= sign * (parseInt(hm[0], 10) * 60 + parseInt(hm[1], 10)) * 60000;\n  }\n  return Math.floor(ms / 1000);\n}\nvar devId = metadata.ss_detectDeviceId != null ? String(metadata.ss_detectDeviceId)\n  : (msg.devId != null ? String(msg.devId) : '');\nvar stationId = metadata.ss_stationId != null ? String(metadata.ss_stationId)\n  : (msg.stationId != null ? String(msg.stationId) : '');\n\nvar aoa = [];\nvar portable = [];\nfor (var i = 0; i < drones.length; i++) {\n  var d = drones[i] || {};\n  var id = d.id != null ? String(d.id) : '';\n  var lng = num(d.longitude);\n  var lat = num(d.latitude);\n  if (lng === 0 || lat === 0) { continue; }\n\n  var sensor = null;\n  var ss = d.seen_sensor;\n  if (ss) {\n    if (typeof ss === 'string') {\n      try { ss = JSON.parse(ss); } catch (e) { ss = null; }\n    }\n    if (ss && ss.length > 0) { sensor = ss[0]; }\n  }\n  var channel = 0;\n  if (sensor && sensor.detected_freq_khz != null) {\n    var freq = String(sensor.detected_freq_khz);\n    if (freq.charAt(0) === '2' || freq.charAt(0) === '5') {\n      channel = parseFloat(freq.charAt(0) + '.' + freq.substring(1));\n    } else {\n      channel = parseFloat(freq);\n    }\n    if (isNaN(channel)) { channel = 0; }\n  }\n\n  var direction = num(d.direction);\n  var reportedDistance = num(d.distance);\n\n  if (direction >= 0 && reportedDistance >= 0 && id.length <= 15 && /[a-z]/.test(id)) {\n    var dir = direction % 360;\n    aoa.push({\n      devId: devId,\n      batchno: String(parseIsoSec(d.created_time)),\n      distance: reportedDistance,\n      lasting_time: 6,\n      direction: dir < 0 ? 360 - dir : dir,\n      channel: channel,\n      model: d.name != null ? String(d.name) : ''\n    });\n  } else if (lat > 0 && lng > 0 && id.length > 10 && /[A-Z]/.test(id)) {\n    var intrusionStart = fmtLocal(nowMs);\n    var model = d.name != null ? String(d.name) : '';\n    portable.push({\n      scanID: [{ id: devId }],\n      detect_type: 1,\n      intrusion_start_time: intrusionStart,\n      batch_num: intrusionStart + '00',\n      longitude: lng,\n      latitude: lat,\n      height: num(d.height),\n      distance: reportedDistance,\n      frequency: channel,\n      bandwidth: 0,\n      speed: num(d.speed),\n      model: model,\n      type: model.indexOf('rc') >= 0 ? 0 : 1,\n      lasting_time: 6,\n      drone_uuid: id\n    });\n  }\n}\n\nreturn {\n  msg: {\n    aoa: aoa,\n    portable: portable,\n    stationId: stationId,\n    droneCount: drones.length,\n    aoaCount: aoa.length,\n    portableCount: portable.length\n  },\n  metadata: metadata,\n  msgType: msgType\n};\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 986,
+          "layoutY": 523
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37b4d62-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756982,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotJsSwitchNode",
+        "name": "无人机推送分流",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var rel = [];\nif (msg.aoa && msg.aoa.length > 0) { rel.push('aoa'); }\nif (msg.portable && msg.portable.length > 0) { rel.push('portable'); }\nreturn rel;\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 632,
+          "layoutY": 760
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37b7470-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756983,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造 AOA 批次",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var list = msg.aoa || [];\nvar batch = [];\nfor (var i = 0; i < list.length; i += 9) {\n  batch.push({ msg: { drone: list.slice(i, i + 9) }, metadata: metadata, msgType: msgType });\n}\nreturn batch;\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 892,
+          "layoutY": 660
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37b7471-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756983,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+        "name": "推送 AOA 无人机",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "externalId": null,
+        "configuration": {
+          "restEndpointUrlPattern": "http://192.168.222.100:9802/sys/aoa/drone/report/old",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": true,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": "",
+          "proxyHost": "",
+          "proxyPort": 0,
+          "proxyUser": "",
+          "proxyPassword": "",
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1157,
+          "layoutY": 667
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37bc290-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756985,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造 Portable 批次",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1795747156052
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var list = msg.portable || [];\nvar batch = [];\nfor (var i = 0; i < list.length; i += 9) {\n  batch.push({ msg: { drone: list.slice(i, i + 9), station_id: msg.stationId }, metadata: metadata, msgType: msgType });\n}\nreturn batch;\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 892,
+          "layoutY": 780
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37be9a0-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756986,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+        "name": "推送 Portable 无人机",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1795744770988
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "externalId": null,
+        "configuration": {
+          "restEndpointUrlPattern": "http://192.168.222.100:9802/sys/portable/drone/report",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": true,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": "",
+          "proxyHost": "",
+          "proxyPort": 0,
+          "proxyUser": "",
+          "proxyPassword": "",
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1157,
+          "layoutY": 787
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37be9a1-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756986,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.action.JnksIotLogNode",
+        "name": "记录设备 RPC",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);",
+          "tbelScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);"
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 431,
+          "layoutY": 647
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37be9a2-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756986,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.action.JnksIotLogNode",
+        "name": "记录其它消息",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);",
+          "tbelScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);"
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 431,
+          "layoutY": 727
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37be9a3-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756986,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.rpc.JnksIotSendRPCRequestNode",
+        "name": "RPC 请求调用",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "configuration": {
+          "timeoutInSeconds": 60
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 432,
+          "layoutY": 437
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37be9a4-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756986,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgAttributesNode",
+        "name": "保存原始属性",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "externalId": null,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "CLIENT_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": false
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 660,
+          "layoutY": 100
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37be9a5-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756986,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.metadata.JnksIotGetAttributesNode",
+        "name": "获取属性",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "externalId": null,
+        "configuration": {
+          "tellFailureIfAbsent": false,
+          "fetchTo": "METADATA",
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "detectDeviceId",
+            "strikeDeviceId",
+            "stationId"
+          ],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 920,
+          "layoutY": 60
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37c10b0-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756987,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造全向状态",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1793618953197
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// 全向状态：jammer 的 state 为 operational 时 1，否则 0；devId/station_id 取服务端属性\nfunction pickServer(k) {\n  if (metadata['ss_' + k] != null) { return metadata['ss_' + k]; }\n  if (metadata[k] != null) { return metadata[k]; }\n  if (msg[k] != null) { return msg[k]; }\n  return null;\n}\nvar raw = msg.lzAoaPayload;\nif (raw === undefined || raw === null) {\n  raw = msg;\n}\nif (typeof raw === 'string') {\n  try { raw = JSON.parse(raw); } catch (e) { raw = null; }\n}\nif (raw && typeof raw.data === 'string') {\n  try { raw = JSON.parse(raw.data); } catch (e) { }\n}\nvar devices = [];\nif (raw && raw.data && raw.data.devices) {\n  devices = raw.data.devices;\n} else if (raw && raw.devices) {\n  devices = raw.devices;\n}\nvar loc = null;\nfor (var i = 0; i < devices.length; i++) {\n  var d = devices[i] || {};\n  if (d['class'] === 'controller') {\n    var cfg = d.config;\n    if (typeof cfg === 'string') {\n      try { cfg = JSON.parse(cfg); } catch (e) { cfg = null; }\n    }\n    if (cfg && cfg.geo_location) { loc = cfg.geo_location; }\n  }\n}\n\nvar status = 0;\nfor (var i = 0; i < devices.length; i++) {\n  var d = devices[i] || {};\n  if (d['class'] === 'jammer') {\n    status = d.state === 'operational' ? 1 : 0;\n  }\n}\nvar strikeId = pickServer('strikeDeviceId');\nvar stationId = pickServer('stationId');\nvar body = {\n  station_id: stationId != null ? String(stationId) : '',\n  status: devices.length === 0 ? 0 : status,\n  devId: strikeId != null ? String(strikeId) : ''\n};\nreturn { msg: body, metadata: metadata, msgType: msgType };\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 936,
+          "layoutY": 408
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37c10b1-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756987,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+        "name": "上报全向状态",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1795745391336
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "externalId": null,
+        "configuration": {
+          "restEndpointUrlPattern": "http://192.168.222.45:9097/device/workstatus/qx/report",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": true,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": "",
+          "proxyHost": "",
+          "proxyPort": 0,
+          "proxyUser": "",
+          "proxyPassword": "",
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1170,
+          "layoutY": 408
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37c10b2-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756987,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造 AOA 状态",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// AOA 状态：sensor 停机视为异常；设备 ID 取服务端属性 ss_detectDeviceId\nfunction pickServer(k) {\n  if (metadata['ss_' + k] != null) { return metadata['ss_' + k]; }\n  if (metadata[k] != null) { return metadata[k]; }\n  if (msg[k] != null) { return msg[k]; }\n  return null;\n}\nvar raw = msg.lzAoaPayload;\nif (raw === undefined || raw === null) {\n  raw = msg;\n}\nif (typeof raw === 'string') {\n  try { raw = JSON.parse(raw); } catch (e) { raw = null; }\n}\nif (raw && typeof raw.data === 'string') {\n  try { raw = JSON.parse(raw.data); } catch (e) { }\n}\nvar devices = [];\nif (raw && raw.data && raw.data.devices) {\n  devices = raw.data.devices;\n} else if (raw && raw.devices) {\n  devices = raw.devices;\n}\nvar loc = null;\nfor (var i = 0; i < devices.length; i++) {\n  var d = devices[i] || {};\n  if (d['class'] === 'controller') {\n    var cfg = d.config;\n    if (typeof cfg === 'string') {\n      try { cfg = JSON.parse(cfg); } catch (e) { cfg = null; }\n    }\n    if (cfg && cfg.geo_location) { loc = cfg.geo_location; }\n  }\n}\n\nvar status = 1;\nfor (var i = 0; i < devices.length; i++) {\n  var d = devices[i] || {};\n  if (d['class'] === 'sensor' && d.state === 'halt') {\n    status = 0;\n    break;\n  }\n}\nvar detectId = pickServer('detectDeviceId');\nvar body = {\n  devId: detectId != null ? String(detectId) : '',\n  status: devices.length === 0 ? 0 : status\n};\n\n// 北向角：取 class=sensor 且 id=2 的传感器 status.heading，无该传感器则不上报\nvar northboundAngle = null;\nfor (var i = 0; i < devices.length; i++) {\n  var d = devices[i] || {};\n  if (d['class'] !== 'sensor' || String(d.id) !== '2') { continue; }\n  var sensorStatus = d.status;\n  if (typeof sensorStatus === 'string') {\n    try { sensorStatus = JSON.parse(sensorStatus); } catch (e) { sensorStatus = null; }\n  }\n  if (sensorStatus && sensorStatus.heading != null && sensorStatus.heading !== '') {\n    var angle = parseFloat(sensorStatus.heading);\n    if (!isNaN(angle) && angle >= 0) { northboundAngle = angle; }\n  }\n  break;\n}\nif (northboundAngle != null) { body.northboundAngle = northboundAngle; }\nif (devices.length > 0 && loc) {\n  var lng = parseFloat(loc.lng);\n  var lat = parseFloat(loc.lat);\n  if (!isNaN(lng)) { body.longitude = lng; }\n  if (!isNaN(lat)) { body.latitude = lat; }\n}\nreturn { msg: body, metadata: metadata, msgType: msgType };\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 932,
+          "layoutY": 317
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "a37c10b3-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "createdTime": 1797305756987,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "884dc090-f838-11f1-a16b-8f27ea90bb25"
+        },
+        "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+        "name": "上报 AOA 状态",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "externalId": null,
+        "configuration": {
+          "restEndpointUrlPattern": "http://192.168.222.100:9803/sys/aoa/status/report/old",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": true,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": "",
+          "proxyHost": "",
+          "proxyPort": 0,
+          "proxyUser": "",
+          "proxyPassword": "",
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1164,
+          "layoutY": 310
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 9,
+        "type": "RPC Request from Device"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 10,
+        "type": "Other"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 11,
+        "type": "RPC Request to Device"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 12,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 4,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 5,
+        "type": "aoa"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 7,
+        "type": "portable"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 6,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 13,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 14,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 16,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 14,
+        "toIndex": 15,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 16,
+        "toIndex": 17,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}

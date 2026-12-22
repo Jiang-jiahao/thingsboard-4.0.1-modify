@@ -1,0 +1,95 @@
+{
+  "id": {
+    "entityType": "DEVICE_PROFILE",
+    "id": "38b7ad80-f2b5-11f1-a546-c730d7c783af"
+  },
+  "createdTime": 1796699557976,
+  "tenantId": {
+    "entityType": "TENANT",
+    "id": "21b8b490-c465-11f1-9109-b33b8fd7b0ce"
+  },
+  "name": "猎证科技-RID侦测肩灯接入（MQTT采集）",
+  "description": "猎证科技 RID 侦测肩灯（RID 设备系统协议）。平台作为 MQTT 客户端主动连接对方 Broker 211.90.240.122:1883（账号 hzlzkjrid），订阅 hzlzkjplatform/+/Device，整包落遥测键 ljtxFrame；按帧类型解析、按 dev_sn 区分设备并推送。主题格式 {数据站ClientID}/{设备ClientID}/Device，下行 {数据站ClientID}/{设备ClientID}/DataCenter。设备不会主动上报设备信息，需通过 queryDeviceInfo/queryWhitelist/queryMqttInfo 下发 frame_type=0 查询帧。deviceStationMap 手工维护 设备SN→stationId。",
+  "image": null,
+  "type": "DEFAULT",
+  "transportType": "MQTT_PULL",
+  "provisionType": "DISABLED",
+  "defaultRuleChainId": {
+    "entityType": "RULE_CHAIN",
+    "id": "6ad275e1-f227-11f1-b534-fb1f45274e3a"
+  },
+  "defaultDashboardId": null,
+  "defaultQueueName": null,
+  "provisionDeviceKey": null,
+  "firmwareId": null,
+  "softwareId": null,
+  "externalId": null,
+  "version": 3,
+  "default": false,
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "MQTT_PULL",
+      "mqttTransportMode": "PULL",
+      "connectTimeoutMs": 10000,
+      "keepAliveSec": 60,
+      "cleanSession": true,
+      "reconnectIntervalMs": 5000,
+      "subscribeRequests": [
+        {
+          "id": "e6f4b3a1-0000-4000-8000-000000000001",
+          "name": "device",
+          "enabled": true,
+          "topic": "hzlzkjplatform/+/Device",
+          "qos": 1,
+          "dataType": "TELEMETRY",
+          "telemetryPayloadKey": "ljtxFrame"
+        }
+      ]
+    },
+    "provisionConfiguration": {
+      "type": "DISABLED",
+      "provisionDeviceSecret": null
+    },
+    "alarms": [],
+    "rpcMethods": [
+      {
+        "id": "queryDeviceInfo",
+        "displayName": "查询设备信息",
+        "oneWay": true,
+        "timeoutMs": 15000,
+        "bindingType": "MQTT_CUSTOM",
+        "paramsTemplateJson": "{\"deviceClientId\":\"RID_Device_UAVRID261158\",\"dev_sn\":\"UAVRID261158\"}",
+        "mqttRequestTopic": "hzlzkjplatform/${params.deviceClientId}/DataCenter",
+        "mqttPayloadTemplate": "{\"frame_type\":0,\"dev_sn\":\"${params.dev_sn}\",\"frame_info\":{\"data_type\":0,\"query_info\":{}}}",
+        "mqttQos": 2
+      },
+      {
+        "id": "queryWhitelist",
+        "displayName": "查询白名单",
+        "oneWay": false,
+        "timeoutMs": 15000,
+        "bindingType": "MQTT_CUSTOM",
+        "paramsTemplateJson": "{\"deviceClientId\":\"RID_Device_UAVRID261158\",\"dev_sn\":\"UAVRID261158\"}",
+        "mqttRequestTopic": "hzlzkjplatform/${params.deviceClientId}/DataCenter",
+        "mqttResponseTopic": "hzlzkjplatform/${params.deviceClientId}/Device",
+        "mqttPayloadTemplate": "{\"frame_type\":0,\"dev_sn\":\"${params.dev_sn}\",\"frame_info\":{\"data_type\":1,\"query_info\":{\"page_index\":1,\"page_single_count\":50}}}",
+        "mqttQos": 2
+      },
+      {
+        "id": "queryMqttInfo",
+        "displayName": "查询MQTT信息",
+        "oneWay": false,
+        "timeoutMs": 15000,
+        "bindingType": "MQTT_CUSTOM",
+        "paramsTemplateJson": "{\"deviceClientId\":\"RID_Device_UAVRID261158\",\"dev_sn\":\"UAVRID261158\"}",
+        "mqttRequestTopic": "hzlzkjplatform/${params.deviceClientId}/DataCenter",
+        "mqttResponseTopic": "hzlzkjplatform/${params.deviceClientId}/Device",
+        "mqttPayloadTemplate": "{\"frame_type\":0,\"dev_sn\":\"${params.dev_sn}\",\"frame_info\":{\"data_type\":2,\"query_info\":{}}}",
+        "mqttQos": 2
+      }
+    ]
+  }
+}

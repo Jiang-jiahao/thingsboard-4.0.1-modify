@@ -1,0 +1,330 @@
+{
+  "ruleChain": {
+    "additionalInfo": {
+      "description": "灵信 LX 定向干扰设备（UDP+JSON，整包落键 lxJamPayload）。etype=lagan 的帧与心跳帧是设备属性数据（取 etype/eid/ntype/name/版本号与干扰器状态：jamming、各功放开关/状态/温度、云台角度、告警），其余帧原样作为遥测；属性更新后读取属性组装 jammerD 工作状态 POST 到工作状态 REST。RPC 下发分支把 setPtzHor/setPtzPitch 的 {\"angle\": 值} 组装成协议 set 帧。"
+    },
+    "name": "灵信定向干扰设备（LX定向干扰接口协议）规则链",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "externalId": null
+  },
+  "metadata": {
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "type": "com.jnks.iot.rule.engine.profile.JnksIotDeviceProfileNode",
+        "name": "设备档案节点",
+        "configurationVersion": 0,
+        "configuration": {
+          "persistAlarmRulesState": false,
+          "fetchAlarmRulesStateOnStart": false
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 100,
+          "layoutY": 120
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotMsgTypeSwitchNode",
+        "name": "消息类型分流",
+        "configurationVersion": 0,
+        "configuration": {
+          "version": 0
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 320,
+          "layoutY": 120
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "解析干扰上报",
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// 取出 UDP 整包里的协议 JSON，作为本节点的消息负载\nvar p = msg.lxJamPayload;\nif (typeof p === 'string') {\n  try { p = JSON.parse(p); } catch (e) { p = null; }\n}\nif (p == null || typeof p !== 'object' || Array.isArray(p)) {\n  return { msg: msg, metadata: metadata, msgType: msgType };\n}\nreturn { msg: p, metadata: metadata, msgType: msgType };\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": "取出 UDP 整包里的协议 JSON 作为消息负载",
+          "layoutX": 560,
+          "layoutY": 20
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotJsSwitchNode",
+        "name": "属性/遥测分流",
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// etype=lagan 的帧和心跳帧是设备属性数据，其余帧是遥测数据\nreturn [(msg.etype === 'lagan' || msg.msgtype === 'heartbeat') ? 'attr' : 'tele'];"
+        },
+        "additionalInfo": {
+          "description": "按 etype 判别：etype=lagan 或心跳走属性分支，其余走遥测分支",
+          "layoutX": 800,
+          "layoutY": 20
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造设备属性",
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// etype=lagan 的帧（以及心跳帧）是设备属性：取其中重要的属性字段\nvar p = msg;\nvar out = {};\n\nfunction setIf(k, v) {\n  if (v !== undefined && v !== null && v !== '') { out[k] = v; }\n}\nfunction num(v) {\n  if (v === undefined || v === null || v === '') { return null; }\n  var n = Number(v);\n  return isNaN(n) ? null : n;\n}\nfunction pidMap(list) {\n  var m = {};\n  if (!Array.isArray(list)) { return m; }\n  for (var i = 0; i < list.length; i++) {\n    var it = list[i];\n    if (it != null && it.pid != null) { m[String(it.pid)] = it.pval; }\n  }\n  return m;\n}\nfunction find(map, field) {\n  for (var k in map) {\n    if (k.length >= field.length && k.slice(-field.length) === field) { return map[k]; }\n  }\n  return undefined;\n}\nfunction statusText(v) {\n  var n = num(v);\n  if (n == null) { return null; }\n  if (n === 0) { return '正常'; }\n  var t = [];\n  if (n & 1) { t.push('过温'); }\n  if (n & 2) { t.push('驻波'); }\n  if (n & 4) { t.push('通讯故障'); }\n  if (n & 8) { t.push('过功率'); }\n  if (n & 16) { t.push('离线'); }\n  return t.length > 0 ? t.join('、') : String(n);\n}\n\nif (p == null || typeof p !== 'object') {\n  return { msg: out, metadata: metadata, msgType: 'POST_ATTRIBUTES_REQUEST' };\n}\n\n// 身份字段（不同机型字段名略有差异：etype/softwareversion/kernelversion 或 ntype/name）\nvar idKeys = ['etype', 'eid', 'softwareversion', 'kernelversion', 'ntype', 'name'];\nfor (var i = 0; i < idKeys.length; i++) {\n  setIf(idKeys[i], p[idKeys[i]]);\n}\n\n// 干扰器状态：只有带 modules 的帧（queryack）才有整机状态，心跳不覆盖\nif (Array.isArray(p.modules)) {\n  var paCount = 0;\n  var paOn = 0;\n  var alarms = [];\n  for (var mi = 0; mi < p.modules.length; mi++) {\n    var mod = p.modules[mi];\n    if (mod == null) { continue; }\n    if (Array.isArray(mod.alarms)) {\n      for (var ai = 0; ai < mod.alarms.length; ai++) {\n        if (mod.alarms[ai] != null && String(mod.alarms[ai]) !== '') { alarms.push(String(mod.alarms[ai])); }\n      }\n    }\n    var parts = Array.isArray(mod.parts) ? mod.parts : [];\n    for (var pi = 0; pi < parts.length; pi++) {\n      var part = parts[pi];\n      if (part == null) { continue; }\n      if (Array.isArray(part.alarms)) {\n        for (var pj = 0; pj < part.alarms.length; pj++) {\n          if (part.alarms[pj] != null && String(part.alarms[pj]) !== '') { alarms.push(String(part.alarms[pj])); }\n        }\n      }\n      var eparts = part.eparts != null ? String(part.eparts) : '';\n      // eparts 首位是部件序号（不同机型可能是 3pa、4pa…），按后缀判别类型\n      var epTail = eparts.slice(-2);\n      var groups = Array.isArray(part.paras) ? part.paras : [];\n      for (var gi = 0; gi < groups.length; gi++) {\n        var m = pidMap(groups[gi]);\n        if (epTail === 'pa') {\n          var anyPid = null;\n          for (var kk in m) { anyPid = kk; break; }\n          var idx = (anyPid != null && /^[0-9]{2}/.test(anyPid))\n            ? parseInt(anyPid.substring(0, 2), 10) + 1 : (paCount + 1);\n          paCount++;\n          var sw = num(find(m, 'pa0001'));\n          if (sw === 1) { paOn++; }\n          setIf('pa' + idx + 'Switch', sw);\n          setIf('pa' + idx + 'Status', statusText(find(m, 'pa0006')));\n          setIf('pa' + idx + 'Temperature', num(find(m, 'pa0003')));\n        } else if (epTail === 'pz') {\n          setIf('ptzPan', num(find(m, 'pz0001')));\n          setIf('ptzTilt', num(find(m, 'pz0002')));\n        }\n      }\n    }\n  }\n  if (Array.isArray(p.alarms)) {\n    for (var aj = 0; aj < p.alarms.length; aj++) {\n      if (p.alarms[aj] != null && String(p.alarms[aj]) !== '') { alarms.push(String(p.alarms[aj])); }\n    }\n  }\n  out.paCount = paCount;\n  out.jamming = paOn > 0 ? 1 : 0;\n  out.alarms = alarms.join('；');\n}\n\nreturn { msg: out, metadata: metadata, msgType: 'POST_ATTRIBUTES_REQUEST' };\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": "从 etype=lagan 的帧里取重要字段：etype/eid/softwareversion/kernelversion 原样作为设备属性；带 modules 的帧额外写干扰器状态（jamming/paN 开关、状态、温度/ptz 角度/告警），并切换消息类型为 POST_ATTRIBUTES_REQUEST",
+          "layoutX": 1040,
+          "layoutY": 0
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgAttributesNode",
+        "name": "保存设备属性",
+        "configurationVersion": 0,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "CLIENT_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1280,
+          "layoutY": 0
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.metadata.JnksIotGetAttributesNode",
+        "name": "读取属性与最新遥测",
+        "configurationVersion": 0,
+        "configuration": {
+          "tellFailureIfAbsent": false,
+          "fetchTo": "METADATA",
+          "clientAttributeNames": [
+            "ip",
+            "lon",
+            "lat",
+            "height",
+            "jamming",
+            "ptzPan",
+            "ptzTilt"
+          ],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "stationId",
+            "deviceId"
+          ],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        },
+        "additionalInfo": {
+          "description": "属性以 cs_/ss_ 前缀写入 metadata，供状态组帧使用",
+          "layoutX": 1520,
+          "layoutY": 0
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造定向干扰状态",
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// 组装定向干扰设备工作状态，字段与其它定向规则链的工作状态上报保持一致\n// 「读取属性与最新遥测」节点 fetchTo=METADATA，属性在 metadata 里以 cs_/ss_ 前缀写入\nfunction num(v) {\n  if (v === undefined || v === null || v === '') { return null; }\n  var n = Number(v);\n  return isNaN(n) ? null : n;\n}\nfunction meta(k) {\n  return (metadata != null && metadata[k] !== undefined && metadata[k] !== null) ? metadata[k] : undefined;\n}\n\nvar stationId = meta('ss_stationId');\nvar deviceId = meta('ss_deviceId');\nvar ip = meta('cs_ip');\nvar lon = meta('cs_lon');\nvar lat = meta('cs_lat');\nvar height = meta('cs_height');\nvar jamming = num(meta('cs_jamming')) === 1 ? 1 : 0;\nvar pan = num(meta('cs_ptzPan'));\nvar tilt = num(meta('cs_ptzTilt'));\n\nvar body = {\n  station_id: stationId === undefined ? '' : String(stationId),\n  jammerD: [{\n    id: deviceId === undefined ? '' : String(deviceId),\n    ip: ip === undefined ? null : String(ip),\n    link_state: 1,\n    jamming_state: jamming,\n    jamming_mode: 0,\n    jamming_trigger_mode: 0,\n    rtsp_address: null,\n    horizontal_heading_angle: pan,\n    vertical_heading_angle: tilt,\n    zoom_level: null,\n    longitude: lon === undefined ? null : num(lon),\n    latitude: lat === undefined ? null : num(lat),\n    height: height === undefined ? null : num(height)\n  }]\n};\nreturn { msg: body, metadata: metadata, msgType: msgType };\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": "组装 station_id + jammerD 工作状态，字段与其他定向规则链的上报结构一致",
+          "layoutX": 2000,
+          "layoutY": 0
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+        "name": "上报定向干扰状态 REST",
+        "configurationVersion": 0,
+        "configuration": {
+          "restEndpointUrlPattern": "http://192.168.222.45:9097/device/workstatus/dx/report",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": true,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": "",
+          "proxyHost": "",
+          "proxyPort": 0,
+          "proxyUser": "",
+          "proxyPassword": "",
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 2240,
+          "layoutY": 0
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgTimeseriesNode",
+        "name": "保存遥测数据",
+        "configurationVersion": 0,
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1040,
+          "layoutY": 160
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "云台角度组帧",
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// 云台角度 RPC：把 {\"angle\": 90} 组装成协议 set 帧；其它 RPC 原样透传\nvar m = msg.method;\nif (m !== 'setPtzHor' && m !== 'setPtzPitch') {\n  return { msg: msg, metadata: metadata, msgType: msgType };\n}\n\nvar p = msg.params;\nif (typeof p === 'string') {\n  try { p = JSON.parse(p); } catch (e) { p = null; }\n}\n// 调用方直接给了完整 paras：按协议负载下发（去掉模板合并进来的 angle）\nif (p != null && typeof p === 'object' && Array.isArray(p.paras)) {\n  var full = {\n    msgtype: (p.msgtype !== undefined && p.msgtype !== null && p.msgtype !== '') ? String(p.msgtype) : 'set',\n    eid: (p.eid !== undefined && p.eid !== null && p.eid !== '') ? String(p.eid) : '0',\n    paras: p.paras\n  };\n  var outFull = { method: msg.method, params: JSON.stringify(full) };\n  if (msg.requestId !== undefined) { outFull.requestId = msg.requestId; }\n  if (msg.additionalInfo !== undefined) { outFull.additionalInfo = msg.additionalInfo; }\n  return { msg: outFull, metadata: metadata, msgType: msgType };\n}\n\nvar angle = null;\nvar eid = '0';\nif (p != null && typeof p === 'object') {\n  if (p.angle !== undefined && p.angle !== null && p.angle !== '') { angle = Number(p.angle); }\n  else if (p.pval !== undefined && p.pval !== null && p.pval !== '') { angle = Number(p.pval); }\n  if (p.eid !== undefined && p.eid !== null && p.eid !== '') { eid = String(p.eid); }\n}\nif (angle === null || isNaN(angle)) {\n  // 角度缺失/非法时不下发组装帧，保持原样交给后续节点\n  return { msg: msg, metadata: metadata, msgType: msgType };\n}\n\nvar body = {\n  msgtype: 'set',\n  eid: eid,\n  paras: [{\n    pid: (m === 'setPtzHor') ? '001pz0001' : '001pz0002',\n    pval: String(Math.round(angle))\n  }]\n};\n\nvar out = { method: msg.method, params: JSON.stringify(body) };\nif (msg.requestId !== undefined) { out.requestId = msg.requestId; }\nif (msg.additionalInfo !== undefined) { out.additionalInfo = msg.additionalInfo; }\nreturn { msg: out, metadata: metadata, msgType: msgType };\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": "setPtzHor / setPtzPitch 只传 {\"angle\": 90}，在这里组装成 {msgtype:set, eid, paras:[{pid,pval}]}；其它 RPC 原样透传",
+          "layoutX": 320,
+          "layoutY": 260
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.rpc.JnksIotSendRPCRequestNode",
+        "name": "RPC 调用请求",
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 560,
+          "layoutY": 260
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.action.JnksIotLogNode",
+        "name": "记录设备 RPC",
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);",
+          "tbelScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);"
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 560,
+          "layoutY": 360
+        }
+      },
+      {
+        "type": "com.jnks.iot.rule.engine.action.JnksIotLogNode",
+        "name": "记录其它消息",
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);",
+          "tbelScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);"
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 560,
+          "layoutY": 460
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 4,
+        "type": "attr"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 9,
+        "type": "tele"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 5,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 6,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 7,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 10,
+        "type": "RPC Request to Device"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 11,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 12,
+        "type": "RPC Request from Device"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 13,
+        "type": "Other"
+      }
+    ],
+    "ruleChainConnections": []
+  }
+}

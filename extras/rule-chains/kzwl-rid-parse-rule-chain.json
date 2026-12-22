@@ -1,0 +1,610 @@
+{
+  "ruleChain": {
+    "id": {
+      "entityType": "RULE_CHAIN",
+      "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+    },
+    "createdTime": 1794816233059,
+    "tenantId": {
+      "entityType": "TENANT",
+      "id": "21b8b490-c465-11f1-9109-b33b8fd7b0ce"
+    },
+    "name": "空中未来R200设备规则链",
+    "type": "CORE",
+    "firstRuleNodeId": {
+      "entityType": "RULE_NODE",
+      "id": "9d9c9f20-e195-11f1-90cd-9171c8d57916"
+    },
+    "root": false,
+    "debugMode": false,
+    "externalId": null,
+    "version": 25,
+    "configuration": null,
+    "additionalInfo": {
+      "description": "空中未来（KZWL）《设备数据及感知数据接入协议》TCP 接入解析：仅处理遥测。无 method 的 JSON 已整段收在遥测键 kzwlPayload 下；本链判断报文类型并拆标量——objects 非空的感知目标报文拆出 targetCount/msgCnt/ptTime 与首个无人机目标（objectType=30 优先）的位置、高度、速度及 RemoteID 扩展（uavSN/uavModel/遥控器位置），设备工参报文拆出 providerCode/deviceName/经纬度/workState 等，再写入时序与设备属性。原始整包保留在 kzwlPayload 键。"
+    }
+  },
+  "metadata": {
+    "ruleChainId": {
+      "entityType": "RULE_CHAIN",
+      "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+    },
+    "version": 25,
+    "firstNodeIndex": 5,
+    "nodes": [
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "43ee34d0-e194-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816233629,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotMsgTypeFilterNode",
+        "name": "仅放行遥测上报",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 300,
+          "layoutY": 240
+        },
+        "configuration": {
+          "messageTypes": [
+            "POST_TELEMETRY_REQUEST"
+          ]
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "43ee5be0-e194-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816233630,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "解析 kzwlPayload",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1795168187314
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 780,
+          "layoutY": 240
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var p = msg.kzwlPayload;\nif (p == null && msg.deviceId != null\n    && (msg.objects != null || msg.providerCode != null || msg.workState != null)) {\n  p = msg;\n}\nif (p == null) {\n  return {msg: msg, metadata: metadata, msgType: msgType};\n}\nif (typeof p === 'string') {\n  try { p = JSON.parse(p); } catch (e) { return {msg: msg, metadata: metadata, msgType: msgType}; }\n}\nvar out = {kzwlPayload: p};\nif (p.deviceId !== undefined) { out.deviceId = p.deviceId; }\nvar objects = p.objects;\nif (objects != null && objects.length > 0) {\n  out.msgKind = 'detect';\n  out.targetCount = objects.length;\n  out.kzwlTargets = objects;\n  if (p.msgCnt !== undefined) { out.msgCnt = p.msgCnt; }\n  if (p.ptTime !== undefined) { out.ptTime = p.ptTime; }\n} else if (p.providerCode !== undefined || p.workState !== undefined) {\n  out.msgKind = 'static';\n  if (p.providerCode !== undefined) { out.providerCode = p.providerCode; }\n  if (p.deviceName !== undefined) { out.deviceName = p.deviceName; }\n  if (p.deviceLongitude !== undefined) { out.deviceLongitude = p.deviceLongitude; }\n  if (p.deviceLatitude !== undefined) { out.deviceLatitude = p.deviceLatitude; }\n  if (p.deviceAltitude !== undefined) { out.deviceAltitude = p.deviceAltitude; }\n  if (p.deviceType !== undefined) { out.deviceType = p.deviceType; }\n  if (p.workState !== undefined) { out.workState = p.workState; }\n} else {\n  out.msgKind = 'unknown';\n}\nfor (var k in msg) {\n  if (k.length > 3 && k.substring(0, 3) === 'ss_') { out[k] = msg[k]; }\n}\nreturn {msg: out, metadata: metadata, msgType: msgType};\n"
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "43ee82f0-e194-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816233631,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgTimeseriesNode",
+        "name": "保存遥测数据",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 1320,
+          "layoutY": 248
+        },
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "43ee82f1-e194-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816233631,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造工参属性",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1795168302410
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1260,
+          "layoutY": 520
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var out = {};\nvar keys = ['providerCode','deviceId','deviceName','deviceLongitude','deviceLatitude','deviceAltitude','deviceType','workState'];\nfor (var i = 0; i < keys.length; i++) {\n  var k = keys[i];\n  if (msg[k] !== undefined) { out[k] = msg[k]; }\n}\nreturn {msg: out, metadata: metadata, msgType: 'POST_ATTRIBUTES_REQUEST'};\n",
+          "tbelScript": null
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "43eeaa00-e194-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816233632,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.telemetry.JnksIotMsgAttributesNode",
+        "name": "保存设备属性",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1795168601134
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "externalId": null,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1500,
+          "layoutY": 520
+        },
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "CLIENT_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": false
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "9d9c9f20-e195-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816813586,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotMsgTypeSwitchNode",
+        "name": "消息类型分流",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 60,
+          "layoutY": 300
+        },
+        "configuration": {
+          "version": 0
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "9d9cc630-e195-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816813587,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.filter.JnksIotJsSwitchNode",
+        "name": "按报文类型分流",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 1020,
+          "layoutY": 240
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "if (msg.msgKind === 'detect') { return ['uav', 'tel']; }\nif (msg.msgKind === 'static') { return ['state', 'attrs']; }\nreturn [];\n",
+          "tbelScript": null
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "9d9ee910-e195-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816813601,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.deduplication.JnksIotMsgDeduplicationNode",
+        "name": "30 秒节流(取最后一条)",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 946,
+          "layoutY": 700
+        },
+        "configuration": {
+          "interval": 30,
+          "strategy": "LAST",
+          "maxPendingMsgs": 100,
+          "maxRetries": 3
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "9d9ee911-e195-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816813601,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.rpc.JnksIotSendRPCRequestNode",
+        "name": "RPC 请求调用",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 530,
+          "layoutY": 664
+        },
+        "configuration": {
+          "timeoutInSeconds": 60
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "9d9f1020-e195-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816813602,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.action.JnksIotLogNode",
+        "name": "记录设备 RPC",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 540,
+          "layoutY": 400
+        },
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);",
+          "tbelScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);"
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "9d9f1021-e195-11f1-90cd-9171c8d57916"
+        },
+        "createdTime": 1794816813602,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.action.JnksIotLogNode",
+        "name": "记录其它消息",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 540,
+          "layoutY": 520
+        },
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);",
+          "tbelScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);"
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "2778b6e0-e482-11f1-b4ac-9dc45bc08421"
+        },
+        "createdTime": 1795138308430,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.metadata.JnksIotGetAttributesNode",
+        "name": "读取设备属性",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1795168157222
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "externalId": null,
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 540,
+          "layoutY": 240
+        },
+        "configuration": {
+          "tellFailureIfAbsent": true,
+          "fetchTo": "DATA",
+          "clientAttributeNames": [],
+          "latestTsKeyNames": [],
+          "serverAttributeNames": [
+            "stationId"
+          ],
+          "sharedAttributeNames": [],
+          "getLatestValueWithTs": false
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "2778b6e1-e482-11f1-b4ac-9dc45bc08421"
+        },
+        "createdTime": 1795138308430,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造无人机上报",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 1260,
+          "layoutY": 60
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "function pad(n, w) { var s = '' + n; while (s.length < w) { s = '0' + s; } return s; }\nfunction fmt(ms) {\n  var d = new Date(ms);\n  return '' + d.getFullYear() + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) +\n      pad(d.getHours(), 2) + pad(d.getMinutes(), 2) + pad(d.getSeconds(), 2) + pad(d.getMilliseconds(), 3);\n}\nfunction trackKeyOf(o) {\n  var ext = o.extension != null ? o.extension : {};\n  if (ext.uavSN != null && String(ext.uavSN) !== '') { return String(ext.uavSN); }\n  return o.objectId != null ? String(o.objectId) : '';\n}\nvar objects = msg.kzwlTargets;\nif (objects == null || objects.length === 0) {\n  return {msg: msg, metadata: metadata, msgType: msgType};\n}\nvar stationId = (msg.ss_stationId != null) ? String(msg.ss_stationId) : '';\nvar scanId = (msg.deviceId != null) ? String(msg.deviceId) : '';\nvar list = [];\nfor (var i = 0; i < objects.length; i++) {\n  var o = objects[i];\n  if (o == null) { continue; }\n  var ext = o.extension != null ? o.extension : {};\n  var trackKey = trackKeyOf(o);\n  if (trackKey === '') { continue; }\n  var startMs = (o.time != null) ? Number(o.time) : ((msg.ptTime != null) ? Number(msg.ptTime) : Date.now());\n  var start = fmt(startMs);\n  var height = (o.height != null) ? o.height : o.altitude;\n  var model = (ext.uavModel != null && String(ext.uavModel) !== '') ? String(ext.uavModel) : 'UNKNOWN';\n  var uav = {\n    drone_uuid: trackKey,\n    longitude: o.longitude,\n    latitude: o.latitude,\n    height: height,\n    speed: o.speed,\n    model: model,\n    detect_type: 1,\n    type: 1,\n    intrusion_start_time: start,\n    batch_num: start + '00',\n    lasting_time: 6,\n    scanID: [{id: scanId}]\n  };\n  if (Number(ext.objectType) === 30) { uav.dataType = 10; }\n  list.push(uav);\n  if (ext.pilotLon != null && ext.pilotLat != null) {\n    list.push({\n      drone_uuid: trackKey,\n      longitude: ext.pilotLon,\n      latitude: ext.pilotLat,\n      height: null,\n      speed: null,\n      model: model,\n      detect_type: 1,\n      type: 0,\n      dataType: 10,\n      intrusion_start_time: start,\n      batch_num: start + '00',\n      lasting_time: 6,\n      scanID: [{id: scanId}]\n    });\n  }\n}\nreturn {msg: {station_id: stationId, drone: list}, metadata: metadata, msgType: msgType};\n"
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "2778ddf0-e482-11f1-b4ac-9dc45bc08421"
+        },
+        "createdTime": 1795138308431,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+        "name": "上报无人机目标",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 1500,
+          "layoutY": 60
+        },
+        "configuration": {
+          "restEndpointUrlPattern": "http://192.168.222.100:9802/sys/portable/drone/report",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": true,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": "",
+          "proxyHost": "",
+          "proxyPort": 0,
+          "proxyUser": "",
+          "proxyPassword": "",
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "2778ddf1-e482-11f1-b4ac-9dc45bc08421"
+        },
+        "createdTime": 1795138308431,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.transform.JnksIotTransformMsgNode",
+        "name": "构造设备工作状态",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 1199,
+          "layoutY": 706
+        },
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var stationId = (msg.ss_stationId != null) ? String(msg.ss_stationId) : '';\nvar deviceId = (msg.deviceId != null) ? String(msg.deviceId) : '';\nvar body = {\n  station_id: stationId,\n  scannerD: [{\n    id: deviceId,\n    lng: msg.deviceLongitude != null ? msg.deviceLongitude : null,\n    lat: msg.deviceLatitude != null ? msg.deviceLatitude : null,\n    link_state: Number(msg.workState) === 1 ? 1 : 0\n  }]\n};\nreturn {msg: body, metadata: metadata, msgType: msgType};\n"
+        }
+      },
+      {
+        "id": {
+          "entityType": "RULE_NODE",
+          "id": "27790500-e482-11f1-b4ac-9dc45bc08421"
+        },
+        "createdTime": 1795138308432,
+        "ruleChainId": {
+          "entityType": "RULE_CHAIN",
+          "id": "43973b30-e194-11f1-b4ac-9dc45bc08421"
+        },
+        "type": "com.jnks.iot.rule.engine.rest.JnksIotRestApiCallNode",
+        "name": "上报工作状态",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "externalId": null,
+        "additionalInfo": {
+          "layoutX": 1463,
+          "layoutY": 694
+        },
+        "configuration": {
+          "restEndpointUrlPattern": "http://192.168.222.100:9803/sys/portable/status/report",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": true,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": "",
+          "proxyHost": "",
+          "proxyPort": 0,
+          "proxyUser": "",
+          "proxyPassword": "",
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 11,
+        "type": "True"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 6,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 4,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 0,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 8,
+        "type": "RPC Request to Device"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 9,
+        "type": "RPC Request from Device"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 10,
+        "type": "Other"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 2,
+        "type": "tel"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 3,
+        "type": "attrs"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 7,
+        "type": "state"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 12,
+        "type": "uav"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 14,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 1,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 13,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 14,
+        "toIndex": 15,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}
