@@ -268,6 +268,17 @@ public class MainQueueConsumerManager<M extends JnksIotQueueMsg, C extends Queue
     }
 
     /**
+     * 按当前已分配分区快照重新对齐消费者，用于周期对账：
+     * 分区集合不变时也会检查已退出/已停止的消费者任务并重建。
+     */
+    public void reconcileConsumers() {
+        Set<TopicPartitionInfo> currentPartitions = this.partitions;
+        if (currentPartitions != null && !currentPartitions.isEmpty()) {
+            update(currentPartitions);
+        }
+    }
+
+    /**
      * 将管理任务加入队列并尝试触发处理。
      * <p>
      * 已停止时直接返回。入队后立即调用 {@link #tryProcessTasks()}，
@@ -598,13 +609,27 @@ public class MainQueueConsumerManager<M extends JnksIotQueueMsg, C extends Queue
          */
         @Override
         public void updatePartitions(Set<TopicPartitionInfo> partitions) {
-            Set<TopicPartitionInfo> addedPartitions = new HashSet<>(partitions);
-            addedPartitions.removeAll(consumers.keySet());
+            Set<TopicPartitionInfo> deadPartitions = new HashSet<>();
+            consumers.forEach((tpi, task) -> {
+                if (partitions.contains(tpi) && !task.isAlive()) {
+                    deadPartitions.add(tpi);
+                }
+            });
             Set<TopicPartitionInfo> removedPartitions = new HashSet<>(consumers.keySet());
             removedPartitions.removeAll(partitions);
+            removedPartitions.addAll(deadPartitions);
 
-            log.info("[{}] Added partitions: {}, removed partitions: {}", queueKey, addedPartitions, removedPartitions);
-            removePartitions(removedPartitions);
+            if (!deadPartitions.isEmpty()) {
+                log.warn("[{}] Recreating stopped consumers for partitions: {}", queueKey, deadPartitions);
+            }
+            if (!removedPartitions.isEmpty()) {
+                removePartitions(removedPartitions);
+            }
+            Set<TopicPartitionInfo> addedPartitions = new HashSet<>(partitions);
+            addedPartitions.removeAll(consumers.keySet());
+            if (!addedPartitions.isEmpty() || !removedPartitions.isEmpty()) {
+                log.info("[{}] Added partitions: {}, removed partitions: {}", queueKey, addedPartitions, removedPartitions);
+            }
             addPartitions(addedPartitions, null, null);
         }
 
@@ -679,7 +704,6 @@ public class MainQueueConsumerManager<M extends JnksIotQueueMsg, C extends Queue
          */
         @Override
         public void updatePartitions(Set<TopicPartitionInfo> partitions) {
-            log.info("[{}] New partitions: {}", queueKey, partitions);
             if (partitions.isEmpty()) {
                 if (consumer != null && consumer.isRunning()) {
                     consumer.initiateStop();
@@ -689,9 +713,18 @@ public class MainQueueConsumerManager<M extends JnksIotQueueMsg, C extends Queue
                 return;
             }
 
+            if (consumer != null && !consumer.isAlive()) {
+                log.warn("[{}] Recreating stopped consumer", queueKey);
+                consumer.initiateStop();
+                consumer.awaitCompletion();
+                consumer = null;
+            }
             if (consumer == null) {
                 // 单消费者模式不按分区创建，故 partition 传 null
                 consumer = new JnksIotQueueConsumerTask<>(queueKey, () -> consumerCreator.apply(config, null), null);
+                log.info("[{}] New partitions: {}", queueKey, partitions);
+            } else {
+                log.debug("[{}] Re-subscribing partitions: {}", queueKey, partitions);
             }
             consumer.subscribe(partitions);
             if (!consumer.isRunning()) {

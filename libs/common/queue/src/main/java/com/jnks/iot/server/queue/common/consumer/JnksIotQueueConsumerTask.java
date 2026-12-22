@@ -218,4 +218,15 @@ public class JnksIotQueueConsumerTask<M extends JnksIotQueueMsg> {
         return task != null;
     }
 
+    /**
+     * 消费循环是否仍在正常跑：Future 未结束且底层 consumer 未进入 stopped。
+     * 用于周期对账时识别已退出/已停止的消费者并重建，避免单成员消费组长期无活跃成员。
+     */
+    public boolean isAlive() {
+        Future<?> currentTask = task;
+        JnksIotQueueConsumer<M> currentConsumer = consumer;
+        return currentTask != null && !currentTask.isDone()
+                && currentConsumer != null && !currentConsumer.isStopped();
+    }
+
 }

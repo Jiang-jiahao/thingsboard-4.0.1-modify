@@ -31,6 +31,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -531,13 +532,18 @@ public class HashPartitionService implements PartitionService {
         logServiceInfo(currentService);
         otherServices.forEach(this::logServiceInfo);
 
+        // ZK 会话过期/快速重注册期间，同一 serviceId 可能短暂同时存在旧/新两条 ephemeral 节点。
+        // 若不去重，分区会按重复条目数量分发，落到“重复条目”上的分区不属于任何存活实例，
+        // 对应分区消费组将永远没有 consumer。这里按 serviceId 去重，并始终优先当前实例。
+        List<ServiceInfo> uniqueOtherServices = dedupeServicesByServiceId(currentService, otherServices);
+
         // QueueKey → 可参与该队列分区竞选的服务实例
         Map<QueueKey, List<ServiceInfo>> queueServicesMap = new HashMap<>();
         // TenantProfileId → 专管该 Profile 的 RE 服务实例
         Map<TenantProfileId, List<ServiceInfo>> responsibleServices = new HashMap<>();
 
         addNode(currentService, queueServicesMap, responsibleServices);
-        for (ServiceInfo other : otherServices) {
+        for (ServiceInfo other : uniqueOtherServices) {
             addNode(other, queueServicesMap, responsibleServices);
         }
         queueServicesMap.values().forEach(list -> list.sort(Comparator.comparing(ServiceInfo::getServiceId)));
@@ -606,12 +612,12 @@ public class HashPartitionService implements PartitionService {
 
         // 其他节点集合相对上次是否变化 → 集群拓扑事件
         if (currentOtherServices == null) {
-            currentOtherServices = new ArrayList<>(otherServices);
+            currentOtherServices = new ArrayList<>(uniqueOtherServices);
         } else {
             Set<QueueKey> changes = new HashSet<>();
             Map<QueueKey, List<ServiceInfo>> currentMap = getServiceKeyListMap(currentOtherServices);
-            Map<QueueKey, List<ServiceInfo>> newMap = getServiceKeyListMap(otherServices);
-            currentOtherServices = otherServices;
+            Map<QueueKey, List<ServiceInfo>> newMap = getServiceKeyListMap(uniqueOtherServices);
+            currentOtherServices = uniqueOtherServices;
             currentMap.forEach((key, list) -> {
                 if (!list.equals(newMap.get(key))) {
                     changes.add(key);
@@ -632,7 +638,40 @@ public class HashPartitionService implements PartitionService {
             }
         }
         // 主要用于通知transport服务，用于对应设备的负载均衡
-        applicationEventPublisher.publishEvent(new ServiceListChangedEvent(otherServices, currentService));
+        applicationEventPublisher.publishEvent(new ServiceListChangedEvent(uniqueOtherServices, currentService));
+    }
+
+    /**
+     * 按 serviceId 对「其他服务」去重（当前实例由调用方单独加入，这里排除同 serviceId 的残留记录）；
+     * 同一 serviceId 只保留一条，优先保留 transports / assignedTenantProfiles 更完整的记录。
+     */
+    static List<ServiceInfo> dedupeServicesByServiceId(ServiceInfo currentService, List<ServiceInfo> otherServices) {
+        Map<String, ServiceInfo> unique = new LinkedHashMap<>();
+        String currentServiceId = currentService != null ? currentService.getServiceId() : null;
+        if (otherServices != null) {
+            for (ServiceInfo service : otherServices) {
+                if (service == null) {
+                    continue;
+                }
+                String serviceId = service.getServiceId();
+                if (serviceId == null || serviceId.isEmpty() || serviceId.equals(currentServiceId)) {
+                    continue;
+                }
+                ServiceInfo existing = unique.get(serviceId);
+                if (existing == null || serviceInfoCompleteness(service) > serviceInfoCompleteness(existing)) {
+                    unique.put(serviceId, service);
+                }
+            }
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    private static int serviceInfoCompleteness(ServiceInfo service) {
+        int score = service.getTransportsCount() + service.getAssignedTenantProfilesCount();
+        if (service.getServiceTypesCount() > 0) {
+            score++;
+        }
+        return score;
     }
 
     private void publishPartitionChangeEvent(ServiceType serviceType,

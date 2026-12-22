@@ -53,7 +53,7 @@ zk:
   # ZooKeeper 连接超时（毫秒）
   connection_timeout_ms: "${ZOOKEEPER_CONNECTION_TIMEOUT_MS:3000}"
   # ZooKeeper 会话超时（毫秒）
-  session_timeout_ms: "${ZOOKEEPER_SESSION_TIMEOUT_MS:3000}"
+  session_timeout_ms: "${ZOOKEEPER_SESSION_TIMEOUT_MS:15000}"
   # ZooKeeper "文件系统" 中的目录名称
   zk_dir: "${ZOOKEEPER_NODES_DIR:/jnks-iot}"
   # 在微服务架构的规则引擎服务中建议配置 recalculate_delay 属性。

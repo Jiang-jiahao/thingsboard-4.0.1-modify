@@ -276,4 +276,13 @@ public class DefaultJnksIotRuleEngineConsumerService extends AbstractPartitionBa
         }
     }
 
+    /**
+     * 周期对账：用当前已分配分区重新对齐各分区消费者，
+     * 发现消费线程已退出但分区仍归本机时重建，避免单成员消费组长期无活跃成员。
+     */
+    @Scheduled(fixedDelayString = "${queue.rule-engine.consumer-reconcile-interval-ms:60000}")
+    public void reconcileConsumers() {
+        consumers.values().forEach(JnksIotRuleEngineQueueConsumerManager::reconcileConsumers);
+    }
+
 }

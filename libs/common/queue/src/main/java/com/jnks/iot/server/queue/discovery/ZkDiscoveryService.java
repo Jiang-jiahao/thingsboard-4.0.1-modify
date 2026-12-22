@@ -28,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 import com.jnks.iot.common.util.JnksIotExecutors;
 import com.jnks.iot.server.gen.transport.TransportProtos;
+import com.jnks.iot.server.common.msg.queue.ServiceType;
 import com.jnks.iot.server.queue.discovery.event.OtherServiceShutdownEvent;
 import com.jnks.iot.common.util.AfterStartUp;
 
@@ -59,6 +60,8 @@ public class ZkDiscoveryService implements DiscoveryService, PathChildrenCacheLi
     private String zkDir;
     @Value("${zk.recalculate_delay:0}")
     private Long recalculateDelay;
+    @Value("${zk.partition_reconcile_interval_ms:60000}")
+    private Long partitionReconcileIntervalMs;
 
     protected final ConcurrentHashMap<String, ScheduledFuture<?>> delayedTasks;
     private final ConcurrentHashMap<String, List<String>> lastSeenTransports = new ConcurrentHashMap<>();
@@ -140,6 +143,26 @@ public class ZkDiscoveryService implements DiscoveryService, PathChildrenCacheLi
         recalculatePartitions();
 
         zkExecutorService.scheduleAtFixedRate(this::publishCurrentServer, 1, 1, TimeUnit.MINUTES);
+        if (serviceInfoProvider.isService(ServiceType.JNKS_IOT_RULE_ENGINE)
+                && partitionReconcileIntervalMs != null && partitionReconcileIntervalMs > 0) {
+            zkExecutorService.scheduleWithFixedDelay(this::reconcileRuleEnginePartitions,
+                    partitionReconcileIntervalMs, partitionReconcileIntervalMs, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /**
+     * 周期性按当前 ZK 缓存重算规则引擎分区归属，修复漏事件/缓存抖动造成的
+     * 分区临时无人认领（无节点创建 consumer）且无后续事件触发恢复的问题。
+     */
+    private void reconcileRuleEnginePartitions() {
+        try {
+            if (stopped || client == null || client.getState() != CuratorFrameworkState.STARTED) {
+                return;
+            }
+            recalculatePartitions();
+        } catch (Exception e) {
+            log.warn("Failed to reconcile rule engine partitions", e);
+        }
     }
 
     @SneakyThrows
@@ -200,6 +223,8 @@ public class ZkDiscoveryService implements DiscoveryService, PathChildrenCacheLi
                 initZkClient();
                 subscribeToEvents();
                 publishCurrentServer();
+                log.info("Going to recalculate partitions after reconnect...");
+                recalculatePartitions();
             } catch (Exception e) {
                 log.error("Failed to reconnect to ZK: {}", e.getMessage(), e);
             } finally {
@@ -299,24 +324,23 @@ public class ZkDiscoveryService implements DiscoveryService, PathChildrenCacheLi
             case CHILD_ADDED:
                 boolean transportsChangedOnAdd = rememberTransports(serviceId, instance);
                 ScheduledFuture<?> task = delayedTasks.remove(serviceId);
-                if (task != null) {
-                    if (task.cancel(false)) {
-                        log.info("[{}] Recalculate partitions ignored. Service was restarted in time [{}].",
-                                serviceId, serviceTypesList);
-                    } else {
-                        log.debug("[{}] Going to recalculate partitions. Service was not restarted in time [{}]!",
-                                serviceId, serviceTypesList);
-                        recalculatePartitions();
-                    }
+                if (task != null && task.cancel(false)) {
+                    log.info("[{}] Recalculate partitions after in-time restart [{}] transports={}.",
+                            serviceId, serviceTypesList, instance.getTransportsList());
+                } else if (task != null) {
+                    log.debug("[{}] Going to recalculate partitions. Service was not restarted in time [{}]!",
+                            serviceId, serviceTypesList);
                 } else {
                     log.info("[{}] Going to recalculate partitions due to adding new node [{}] transports={}.",
                             serviceId, serviceTypesList, instance.getTransportsList());
-                    recalculatePartitions();
                 }
+                // 无论是新节点还是在 recalc 延迟窗口内快速重注册的节点，都要重算一次：
+                // 重注册期间缓存里可能短暂存在同一 serviceId 的旧/新两条记录，若取消后不重算，
+                // 上一次用脏拓扑算出的分区归属会一直保留，导致部分分区无人创建消费者。
+                recalculatePartitions();
                 if (transportsChangedOnAdd && task != null) {
-                    log.info("[{}] Transport list changed during in-time restart, recalculating partitions. transports={}",
+                    log.debug("[{}] Transport list changed during in-time restart, partitions recalculated. transports={}",
                             serviceId, instance.getTransportsList());
-                    recalculatePartitions();
                 }
                 break;
             case CHILD_UPDATED:

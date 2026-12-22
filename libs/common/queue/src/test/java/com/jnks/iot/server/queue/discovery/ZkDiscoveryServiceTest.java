@@ -100,11 +100,11 @@ public class ZkDiscoveryServiceTest {
 
         startNode(childData);
 
-        verify(partitionService, never()).recalculatePartitions(any(), any());
+        verify(partitionService, times(1)).recalculatePartitions(eq(currentInfo), eq(List.of(childInfo)));
 
         Thread.sleep(RECALCULATE_DELAY * 2);
 
-        verify(partitionService, never()).recalculatePartitions(any(), any());
+        verify(partitionService, times(1)).recalculatePartitions(eq(currentInfo), eq(List.of(childInfo)));
 
         assertTrue(zkDiscoveryService.delayedTasks.isEmpty());
     }
