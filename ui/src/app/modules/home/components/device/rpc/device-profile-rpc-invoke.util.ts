@@ -218,6 +218,11 @@ export function catalogMethodPlatformKeys(
   return Object.keys(profile);
 }
 
+/** MQTT_CUSTOM 的请求体模板直接引用整个 ${params} 对象时，参数可按任意 JSON 编辑 */
+export function mqttCustomUsesWholeParams(method: DeviceProfileRpcMethod | null | undefined): boolean {
+  return /\$\{params\}/.test(method?.mqttPayloadTemplate ?? '');
+}
+
 const HTTP_TEMPLATE_PARAM = /\$\{params\.([a-zA-Z0-9_]+)}/g;
 
 function extractHttpTemplateParamKeys(...templates: Array<string | undefined>): string[] {

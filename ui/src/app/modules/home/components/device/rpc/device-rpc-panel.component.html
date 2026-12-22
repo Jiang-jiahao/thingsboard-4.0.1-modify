@@ -209,28 +209,47 @@
             <div class="mat-subtitle-2" translate>device.rpc.params</div>
 
             <div class="jnks-iot-hint mat-body-2" style="margin-bottom: 8px;"
-                 *ngIf="selectedMethod.bindingType === DeviceProfileRpcBindingType.MQTT_CUSTOM"
-                 translate>device.rpc.mqtt-custom-params-hint</div>
-            <div class="jnks-iot-hint mat-body-2" style="margin-bottom: 8px;"
                  *ngIf="selectedMethod.bindingType !== DeviceProfileRpcBindingType.MQTT_CUSTOM"
                  translate>device.rpc.http-outbound-params-hint</div>
 
-            <div *ngIf="!editableInvokeKeys.length" class="jnks-iot-hint mat-body-2" translate>device.rpc.all-params-fixed</div>
+            <ng-container *ngIf="mqttCustomWholeParams">
 
-            <div *ngIf="editableInvokeKeys.length" class="jnks-iot-device-rpc-field-grid">
+              <mat-form-field class="mat-block">
 
-              <mat-form-field *ngFor="let k of editableInvokeKeys" class="mat-block">
+                <mat-label translate>device.rpc.params-json</mat-label>
 
-                <mat-label>{{ k }}</mat-label>
+                <textarea matInput rows="8" [(ngModel)]="nativeParamsJson" [ngModelOptions]="{standalone: true}"></textarea>
 
-                <input matInput
-                       [ngModel]="getInvokeParamValue(k)"
-                       (ngModelChange)="setInvokeParamValue(k, $event)"
-                       [ngModelOptions]="{standalone: true}"/>
+                <mat-hint translate>device.rpc.mqtt-custom-whole-params-hint</mat-hint>
 
               </mat-form-field>
 
-            </div>
+            </ng-container>
+
+            <ng-container *ngIf="!mqttCustomWholeParams">
+
+              <div class="jnks-iot-hint mat-body-2" style="margin-bottom: 8px;"
+                   *ngIf="selectedMethod.bindingType === DeviceProfileRpcBindingType.MQTT_CUSTOM"
+                   translate>device.rpc.mqtt-custom-params-hint</div>
+
+              <div *ngIf="!editableInvokeKeys.length" class="jnks-iot-hint mat-body-2" translate>device.rpc.all-params-fixed</div>
+
+              <div *ngIf="editableInvokeKeys.length" class="jnks-iot-device-rpc-field-grid">
+
+                <mat-form-field *ngFor="let k of editableInvokeKeys" class="mat-block">
+
+                  <mat-label>{{ k }}</mat-label>
+
+                  <input matInput
+                         [ngModel]="getInvokeParamValue(k)"
+                         (ngModelChange)="setInvokeParamValue(k, $event)"
+                         [ngModelOptions]="{standalone: true}"/>
+
+                </mat-form-field>
+
+              </div>
+
+            </ng-container>
 
           </ng-container>
 

@@ -83,6 +83,7 @@ import {
   isCustomPayloadRpcBinding,
   isMqttCustomRpcBinding,
   isProtocolTemplateRpcBinding,
+  mqttCustomUsesWholeParams,
 
   resolveMethodRpcDefaults,
 
@@ -207,6 +208,9 @@ export class DeviceRpcPanelComponent implements OnChanges {
 
   /** 协议模板方法：模板/命令里没有任何可填参数（整帧由模板常量决定），不再显示 JSON 输入框 */
   templateRpcHasNoParams = false;
+
+  /** MQTT_CUSTOM 请求体模板为整包 ${params}：请求体按任意 JSON 对象编辑 */
+  mqttCustomWholeParams = false;
 
   valuesJson = '{}';
 
@@ -340,6 +344,8 @@ export class DeviceRpcPanelComponent implements OnChanges {
     this.usesFieldInputs = false;
 
     this.templateRpcHasNoParams = false;
+
+    this.mqttCustomWholeParams = false;
 
     this.valuesJson = '{}';
 
@@ -768,6 +774,23 @@ export class DeviceRpcPanelComponent implements OnChanges {
         if (!Object.prototype.hasOwnProperty.call(this.deviceRpcParamDefaults, k)) {
 
           editableOnly[k] = Object.prototype.hasOwnProperty.call(profileDefaults, k) ? profileDefaults[k] : '';
+
+        }
+
+      }
+
+      this.mqttCustomWholeParams = isMqttCustomRpcBinding(m.bindingType) && mqttCustomUsesWholeParams(m);
+
+      if (this.mqttCustomWholeParams) {
+
+        for (const [k, v] of Object.entries(profileDefaults)) {
+
+          if (!Object.prototype.hasOwnProperty.call(this.deviceRpcParamDefaults, k)
+            && !Object.prototype.hasOwnProperty.call(editableOnly, k)) {
+
+            editableOnly[k] = v;
+
+          }
 
         }
 

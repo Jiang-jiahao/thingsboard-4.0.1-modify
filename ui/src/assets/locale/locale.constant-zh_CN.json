@@ -1639,6 +1639,7 @@
             "custom-payload-hint": "原样按 UTF-8 下发，可填任意文本；填合法 JSON 对象时与设备配置中的固定参数合并。",
             "http-outbound-params-hint": "未在上方固定为常量的参数在此填写，每次下发时使用；固定参数与本次填写会合并进请求体模板。",
             "mqtt-custom-params-hint": "未在上方固定为常量的参数在此填写，会代入 MQTT 请求主题与请求体模板。",
+            "mqtt-custom-whole-params-hint": "请求体为整个 ${params} JSON，可填写任意 JSON 对象；上方固定的参数会在下发时自动合并。",
             "send": "下发",
             "mode-label": "调用方式",
             "one-way": "单向（不等待设备应答）",

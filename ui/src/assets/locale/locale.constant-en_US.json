@@ -1637,6 +1637,7 @@
             "custom-payload-hint": "Sent as-is in UTF-8; any text is allowed. A valid JSON object is merged with the fixed params from the device profile.",
             "http-outbound-params-hint": "Fill parameters here that are not fixed above; they are merged with fixed values into the request body template on each send.",
             "mqtt-custom-params-hint": "Fill parameters here that are not fixed above; they are substituted into the MQTT payload and topic templates.",
+            "mqtt-custom-whole-params-hint": "Request body is the whole ${params} JSON. Fill any JSON object; fixed parameters above are merged in on send.",
             "send": "Send",
             "mode-label": "Call mode",
             "one-way": "One-way (no device reply)",
