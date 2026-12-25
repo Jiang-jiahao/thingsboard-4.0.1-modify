@@ -584,22 +584,25 @@ export class ProtocolTemplateTcpDataConfigurationComponent implements OnChanges,
       return cached.keys;
     }
     const keys = new Set<string>();
-    const addIntegral = (fg: UntypedFormGroup) => {
+    const addLengthField = (fg: UntypedFormGroup) => {
       const k = String(fg.get('key')?.value ?? '').trim();
       const vt = fg.get('valueType')?.value as TcpHexValueType;
-      if (k && this.tcpHexMatchValueTypes.includes(vt)) {
+      const byteLength = Number(fg.get('byteLength')?.value);
+      const isAsciiUtf8Length = vt === TcpHexValueType.BYTES_AS_UTF8
+        && Number.isInteger(byteLength) && byteLength > 0;
+      if (k && (this.tcpHexMatchValueTypes.includes(vt) || isAsciiUtf8Length)) {
         keys.add(k);
       }
     };
     if (this.templatesArray?.length) {
       const fa = this.getTemplateFieldsArray(this.selectedTemplateIndex);
       for (let i = 0; i < fa.length; i++) {
-        addIntegral(fa.at(i) as UntypedFormGroup);
+        addLengthField(fa.at(i) as UntypedFormGroup);
       }
     }
     const oa = this.getCommandOverrideFieldsArray(ci);
     for (let i = 0; i < oa.length; i++) {
-      addIntegral(oa.at(i) as UntypedFormGroup);
+      addLengthField(oa.at(i) as UntypedFormGroup);
     }
     const sorted = Array.from(keys).sort();
     this.downlinkLenKeyCache.set(ci, { fingerprint: fp, keys: sorted });

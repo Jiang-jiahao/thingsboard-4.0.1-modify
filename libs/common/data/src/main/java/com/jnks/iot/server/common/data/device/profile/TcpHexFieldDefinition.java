@@ -107,6 +107,24 @@ public class TcpHexFieldDefinition implements Serializable {
         }
     }
 
+    /**
+     * 自动长度字段支持整型（按整型线格式写二进制）或固定宽度的 BYTES_AS_UTF8（按 ASCII 十进制补零写文本，如 5 字节 "00040"）。
+     */
+    private void validateAutoDownlinkLengthFieldType(String property) {
+        if (valueType == null || valueType.isLtvAutoWidthIntegral()) {
+            throw new IllegalArgumentException(property + " requires an integral or fixed-length BYTES_AS_UTF8 valueType");
+        }
+        if (valueType == TcpHexValueType.BYTES_AS_UTF8) {
+            if (byteLength == null || byteLength <= 0) {
+                throw new IllegalArgumentException(property + " with BYTES_AS_UTF8 requires fixed byteLength > 0");
+            }
+            return;
+        }
+        if (!TcpHexCommandProfile.isIntegralMatchType(valueType)) {
+            throw new IllegalArgumentException(property + " requires an integral or fixed-length BYTES_AS_UTF8 valueType");
+        }
+    }
+
     public void validate() {
         if (key == null || key.isBlank()) {
             throw new IllegalArgumentException("TCP hex protocol field key must not be blank");
@@ -158,12 +176,7 @@ public class TcpHexFieldDefinition implements Serializable {
             }
         }
         if (hasDownlinkPayloadLengthMemberKeys()) {
-            if (valueType == null || valueType.isVariableByteSlice()) {
-                throw new IllegalArgumentException("downlinkPayloadLengthMemberKeys requires an integral valueType");
-            }
-            if (!TcpHexCommandProfile.isIntegralMatchType(valueType)) {
-                throw new IllegalArgumentException("downlinkPayloadLengthMemberKeys requires integral valueType (not float/double)");
-            }
+            validateAutoDownlinkLengthFieldType("downlinkPayloadLengthMemberKeys");
             if (downlinkPayloadLengthMemberKeys.size() > 64) {
                 throw new IllegalArgumentException("downlinkPayloadLengthMemberKeys must have at most 64 entries");
             }
@@ -179,17 +192,13 @@ public class TcpHexFieldDefinition implements Serializable {
                 throw new IllegalArgumentException("downlinkPayloadStartByteOffset must be >= 0");
             }
         } else if (Boolean.TRUE.equals(autoDownlinkPayloadLength)) {
-            if (valueType == null || valueType.isVariableByteSlice()) {
-                throw new IllegalArgumentException("autoDownlinkPayloadLength requires an integral valueType");
-            }
-            if (!TcpHexCommandProfile.isIntegralMatchType(valueType)) {
-                throw new IllegalArgumentException("autoDownlinkPayloadLength requires integral valueType (not float/double)");
-            }
+            validateAutoDownlinkLengthFieldType("autoDownlinkPayloadLength");
             if (downlinkPayloadStartByteOffset != null && downlinkPayloadStartByteOffset < 0) {
                 throw new IllegalArgumentException("downlinkPayloadStartByteOffset must be >= 0");
             }
             if (downlinkPayloadEndExclusiveByteOffset != null) {
-                int impliedStart = byteOffset + valueType.getFixedByteLength();
+                int impliedStart = byteOffset + (valueType == TcpHexValueType.BYTES_AS_UTF8
+                        ? byteLength : valueType.getFixedByteLength());
                 int start = downlinkPayloadStartByteOffset != null ? downlinkPayloadStartByteOffset : impliedStart;
                 if (downlinkPayloadEndExclusiveByteOffset <= start) {
                     throw new IllegalArgumentException(
@@ -220,10 +229,7 @@ public class TcpHexFieldDefinition implements Serializable {
             }
         }
         if (Boolean.TRUE.equals(autoDownlinkTotalFrameLength)) {
-            if (valueType == null || valueType.isVariableByteSlice() || !TcpHexCommandProfile.isIntegralMatchType(valueType)) {
-                throw new IllegalArgumentException(
-                        "autoDownlinkTotalFrameLength requires an integral valueType (not BYTES_AS_HEX/float/double)");
-            }
+            validateAutoDownlinkLengthFieldType("autoDownlinkTotalFrameLength");
             if (fixedWireIntegralValue != null) {
                 throw new IllegalArgumentException("autoDownlinkTotalFrameLength is incompatible with fixedWireIntegralValue");
             }

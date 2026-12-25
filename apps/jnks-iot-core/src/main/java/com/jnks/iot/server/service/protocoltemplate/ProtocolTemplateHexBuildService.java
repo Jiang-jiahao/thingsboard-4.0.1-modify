@@ -389,10 +389,7 @@ public class ProtocolTemplateHexBuildService {
             throw new IllegalArgumentException("downlinkPayloadLengthFieldKey: no merged field \"" + lenKey + "\"");
         }
         lengthField.validate();
-        if (lengthField.getValueType() == null || lengthField.getValueType().isVariableByteSlice()
-                || !TcpHexCommandProfile.isIntegralMatchType(lengthField.getValueType())) {
-            throw new IllegalArgumentException("Length field [" + lenKey + "] must use an integral valueType");
-        }
+        validateAutoLengthField(lengthField, "Length field [" + lenKey + "]");
         Set<String> want = ProtocolTemplateCommandDefinition.resolveDownlinkPayloadContributorKeys(merged);
         for (String wk : want) {
             boolean found = false;
@@ -427,12 +424,12 @@ public class ProtocolTemplateHexBuildService {
             }
             len += fieldWidthForDownlinkSizing(g, values);
         }
-        long maxWire = maxUnsignedIntegralForType(lengthField.getValueType());
+        long maxWire = maxAutoLengthValue(lengthField);
         if (len < 0 || len > maxWire) {
             throw new IllegalArgumentException(
-                    "Field [" + lenKey + "]: auto payload length " + len + " out of range for " + lengthField.getValueType());
+                    "Field [" + lenKey + "]: auto payload length " + len + " out of range for " + autoLengthTypeLabel(lengthField));
         }
-        TcpHexProtocolParser.writeIntegralAt(buf, lengthField.getByteOffset(), lengthField.getValueType(), len);
+        writeAutoLengthValue(buf, lengthField, len);
     }
 
     private static void writeAutoDownlinkPayloadLengthFields(byte[] buf, List<TcpHexFieldDefinition> merged,
@@ -451,6 +448,7 @@ public class ProtocolTemplateHexBuildService {
                 continue;
             }
             f.validate();
+            validateAutoLengthField(f, "Field [" + f.getKey() + "]");
             if (f.hasDownlinkPayloadLengthMemberKeys()) {
                 validateDownlinkPayloadLengthMemberKeysResolve(merged, f);
             }
@@ -461,12 +459,12 @@ public class ProtocolTemplateHexBuildService {
             }
             Integer pEndEx = f.getDownlinkPayloadEndExclusiveByteOffset();
             long len = computeDownlinkPayloadByteCount(merged, f, pStart, pEndEx, cmdOff, cmdW);
-            long maxWire = maxUnsignedIntegralForType(f.getValueType());
+            long maxWire = maxAutoLengthValue(f);
             if (len < 0 || len > maxWire) {
                 throw new IllegalArgumentException(
-                        "Field [" + f.getKey() + "]: auto payload length " + len + " out of range for " + f.getValueType());
+                        "Field [" + f.getKey() + "]: auto payload length " + len + " out of range for " + autoLengthTypeLabel(f));
             }
-            TcpHexProtocolParser.writeIntegralAt(buf, f.getByteOffset(), f.getValueType(), len);
+            writeAutoLengthValue(buf, f, len);
         }
     }
 
@@ -491,6 +489,7 @@ public class ProtocolTemplateHexBuildService {
             return;
         }
         only.validate();
+        validateAutoLengthField(only, "Field [" + only.getKey() + "]");
         long len = buf.length;
         int selfW = fieldWidthForBuild(only);
         if (Boolean.TRUE.equals(only.getDownlinkTotalFrameLengthExcludesLengthFieldBytes())) {
@@ -500,13 +499,13 @@ public class ProtocolTemplateHexBuildService {
             throw new IllegalArgumentException(
                     "Field [" + only.getKey() + "]: auto total frame length negative after excludes self");
         }
-        long maxWire = maxUnsignedIntegralForType(only.getValueType());
+        long maxWire = maxAutoLengthValue(only);
         if (len > maxWire) {
             throw new IllegalArgumentException(
                     "Field [" + only.getKey() + "]: auto total frame length " + len + " out of range for "
-                            + only.getValueType());
+                            + autoLengthTypeLabel(only));
         }
-        TcpHexProtocolParser.writeIntegralAt(buf, only.getByteOffset(), only.getValueType(), len);
+        writeAutoLengthValue(buf, only, len);
     }
 
     private static void validateDownlinkPayloadLengthMemberKeysResolve(List<TcpHexFieldDefinition> merged,
@@ -585,6 +584,62 @@ public class ProtocolTemplateHexBuildService {
             maxExclusive = Math.max(maxExclusive, Math.min(cmdOff + cmdW, pEnd));
         }
         return (long) maxExclusive - payloadStart;
+    }
+
+    private static void validateAutoLengthField(TcpHexFieldDefinition f, String label) {
+        TcpHexValueType vt = f == null ? null : f.getValueType();
+        if (vt == TcpHexValueType.BYTES_AS_UTF8) {
+            if (f.getByteLength() == null || f.getByteLength() <= 0) {
+                throw new IllegalArgumentException(label + " BYTES_AS_UTF8 requires fixed byteLength > 0");
+            }
+            return;
+        }
+        if (vt == null || vt.isLtvAutoWidthIntegral() || !TcpHexCommandProfile.isIntegralMatchType(vt)) {
+            throw new IllegalArgumentException(label + " must use an integral or fixed-length BYTES_AS_UTF8 valueType");
+        }
+    }
+
+    private static String autoLengthTypeLabel(TcpHexFieldDefinition f) {
+        TcpHexValueType vt = f.getValueType();
+        return vt == TcpHexValueType.BYTES_AS_UTF8
+                ? "BYTES_AS_UTF8(" + f.getByteLength() + ")"
+                : vt.name();
+    }
+
+    private static long maxAutoLengthValue(TcpHexFieldDefinition f) {
+        if (f.getValueType() == TcpHexValueType.BYTES_AS_UTF8) {
+            int width = f.getByteLength();
+            if (width >= 19) {
+                return Long.MAX_VALUE;
+            }
+            long max = 0;
+            for (int i = 0; i < width; i++) {
+                max = max * 10 + 9;
+            }
+            return max;
+        }
+        return maxUnsignedIntegralForType(f.getValueType());
+    }
+
+    private static void writeAutoLengthValue(byte[] buf, TcpHexFieldDefinition f, long len) {
+        if (f.getValueType() == TcpHexValueType.BYTES_AS_UTF8) {
+            int width = f.getByteLength();
+            int off = f.getByteOffset();
+            String digits = Long.toString(len);
+            if (digits.length() > width) {
+                throw new IllegalArgumentException(
+                        "Field [" + f.getKey() + "]: auto length " + len + " exceeds " + width + " ASCII digits");
+            }
+            if (off + width > buf.length) {
+                throw new IllegalArgumentException(
+                        "Field [" + f.getKey() + "]: auto length field exceeds frame bounds at offset " + off);
+            }
+            Arrays.fill(buf, off, off + width, (byte) '0');
+            byte[] raw = digits.getBytes(StandardCharsets.US_ASCII);
+            System.arraycopy(raw, 0, buf, off + width - raw.length, raw.length);
+            return;
+        }
+        TcpHexProtocolParser.writeIntegralAt(buf, f.getByteOffset(), f.getValueType(), len);
     }
 
     /** 按线格式写入的无符号上限（参长按字节计数，按无符号写入 wire）。 */
