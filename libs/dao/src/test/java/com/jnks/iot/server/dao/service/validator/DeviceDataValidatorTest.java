@@ -13,10 +13,13 @@ import com.jnks.iot.server.common.data.Device;
 import com.jnks.iot.server.common.data.DeviceProfile;
 import com.jnks.iot.server.common.data.device.data.DeviceData;
 import com.jnks.iot.server.common.data.device.data.TcpDeviceTransportConfiguration;
+import com.jnks.iot.server.common.data.device.data.UdpDeviceTransportConfiguration;
 import com.jnks.iot.server.common.data.device.profile.DeviceProfileData;
 import com.jnks.iot.server.common.data.device.profile.TcpDeviceProfileTransportConfiguration;
 import com.jnks.iot.server.common.data.device.profile.TcpTransportConnectMode;
 import com.jnks.iot.server.common.data.device.profile.TcpWireAuthenticationMode;
+import com.jnks.iot.server.common.data.device.profile.UdpDeviceProfileTransportConfiguration;
+import com.jnks.iot.server.common.data.device.profile.UdpWireAuthenticationMode;
 import com.jnks.iot.server.common.data.id.DeviceId;
 import com.jnks.iot.server.common.data.id.DeviceProfileId;
 import com.jnks.iot.server.common.data.id.TenantId;
@@ -33,6 +36,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.willReturn;
 
 @SpringBootTest(classes = DeviceDataValidator.class)
@@ -104,23 +108,117 @@ class DeviceDataValidatorTest {
         Assertions.assertThrows(DataValidationException.class, () -> validator.validateDataImpl(tenantId, device));
     }
 
-    private void stubTcpProfile(TcpTransportConnectMode connectMode) {
-        TcpDeviceProfileTransportConfiguration tc = new TcpDeviceProfileTransportConfiguration();
-        tc.setTcpTransportConnectMode(connectMode);
-        tc.setTcpWireAuthenticationMode(TcpWireAuthenticationMode.NONE);
+    @Test
+    void testUdpNoneSameSourceHostDifferentProfiles_thenAllowed() {
+        UUID profileBUuid = UUID.fromString("2c29a2b5-0000-0000-0000-000000000002");
+        stubUdpProfile(profileUuid, 16802);
+        stubUdpProfile(profileBUuid, 1032);
+        Device other = udpDevice(profileBUuid, "192.168.9.177");
+        willReturn(new PageData<>(List.of(other), 1, 1, false))
+                .given(deviceDao).findDevicesByTenantId(any(), any());
+        Device device = udpDevice(profileUuid, "192.168.9.177");
+        validator.validateDataImpl(tenantId, device);
+    }
+
+    @Test
+    void testUdpNoneSameSourceHostSameProfile_thenRejected() {
+        stubUdpProfile(profileUuid, 16802);
+        Device other = udpDevice(profileUuid, "192.168.9.177");
+        willReturn(new PageData<>(List.of(other), 1, 1, false))
+                .given(deviceDao).findDevicesByTenantId(any(), any());
+        Device device = udpDevice(profileUuid, "192.168.9.177");
+        DataValidationException ex = Assertions.assertThrows(DataValidationException.class,
+                () -> validator.validateDataImpl(tenantId, device));
+        assertThat(ex.getMessage()).contains("Duplicate sourceHost").contains("within the same device profile");
+    }
+
+    private void stubUdpProfile(UUID id, int listenPort) {
+        UdpDeviceProfileTransportConfiguration tc = new UdpDeviceProfileTransportConfiguration();
+        tc.setUdpWireAuthenticationMode(UdpWireAuthenticationMode.NONE);
+        tc.setUdpProfileServerBindPort(listenPort);
         DeviceProfileData pd = new DeviceProfileData();
         pd.setTransportConfiguration(tc);
         DeviceProfile profile = new DeviceProfile();
-        profile.setId(new DeviceProfileId(profileUuid));
+        profile.setId(new DeviceProfileId(id));
         profile.setTenantId(tenantId);
-        profile.setName("tcp-profile");
+        profile.setName("udp-profile-" + id);
         profile.setProfileData(pd);
-        willReturn(profile).given(deviceProfileService).findDeviceProfileById(any(), any(), anyBoolean());
+        willReturn(profile).given(deviceProfileService).findDeviceProfileById(eq(tenantId), eq(new DeviceProfileId(id)), anyBoolean());
+    }
+
+    private Device udpDevice(UUID profileId, String sourceHost) {
+        Device device = new Device();
+        device.setId(new DeviceId(UUID.randomUUID()));
+        device.setTenantId(tenantId);
+        device.setName("udp-dev-" + UUID.randomUUID());
+        device.setDeviceProfileId(new DeviceProfileId(profileId));
+        UdpDeviceTransportConfiguration tc = new UdpDeviceTransportConfiguration();
+        tc.setSourceHost(sourceHost);
+        tc.setUdpDownlinkHost(sourceHost);
+        tc.setUdpDownlinkPort(16802);
+        DeviceData dd = new DeviceData();
+        dd.setTransportConfiguration(tc);
+        device.setDeviceData(dd);
+        return device;
+    }
+
+    @Test
+    void testTcpServerNoneSameSourceHostDifferentProfiles_thenAllowed() {
+        UUID profileBUuid = UUID.fromString("2c29a2b5-0000-0000-0000-000000000003");
+        stubTcpProfile(profileUuid, TcpTransportConnectMode.SERVER, 1026);
+        stubTcpProfile(profileBUuid, TcpTransportConnectMode.SERVER, 1027);
+        Device other = tcpDevice(profileBUuid, "192.168.9.177");
+        willReturn(new PageData<>(List.of(other), 1, 1, false))
+                .given(deviceDao).findDevicesByTenantId(any(), any());
+        Device device = tcpDevice(profileUuid, "192.168.9.177");
+        validator.validateDataImpl(tenantId, device);
+    }
+
+    @Test
+    void testTcpServerNoneSameSourceHostSameProfile_thenRejected() {
+        stubTcpProfile(profileUuid, TcpTransportConnectMode.SERVER, 1026);
+        Device other = tcpDevice(profileUuid, "192.168.9.177");
+        willReturn(new PageData<>(List.of(other), 1, 1, false))
+                .given(deviceDao).findDevicesByTenantId(any(), any());
+        Device device = tcpDevice(profileUuid, "192.168.9.177");
+        DataValidationException ex = Assertions.assertThrows(DataValidationException.class,
+                () -> validator.validateDataImpl(tenantId, device));
+        assertThat(ex.getMessage()).contains("Duplicate sourceHost").contains("within the same device profile");
+    }
+
+    private void stubTcpProfile(TcpTransportConnectMode connectMode) {
+        stubTcpProfile(profileUuid, connectMode, connectMode == TcpTransportConnectMode.SERVER ? 1026 : 0);
+    }
+
+    private void stubTcpProfile(UUID id, TcpTransportConnectMode connectMode, int listenPort) {
+        TcpDeviceProfileTransportConfiguration tc = new TcpDeviceProfileTransportConfiguration();
+        tc.setTcpTransportConnectMode(connectMode);
+        tc.setTcpWireAuthenticationMode(TcpWireAuthenticationMode.NONE);
+        if (connectMode == TcpTransportConnectMode.SERVER) {
+            tc.setTcpProfileServerBindPort(listenPort);
+        }
+        DeviceProfileData pd = new DeviceProfileData();
+        pd.setTransportConfiguration(tc);
+        DeviceProfile profile = new DeviceProfile();
+        profile.setId(new DeviceProfileId(id));
+        profile.setTenantId(tenantId);
+        profile.setName("tcp-profile-" + id);
+        profile.setProfileData(pd);
+        willReturn(profile).given(deviceProfileService).findDeviceProfileById(eq(tenantId), eq(new DeviceProfileId(id)), anyBoolean());
     }
 
     private void stubOtherNoneDevice() {
         willReturn(new PageData<>(List.of(tcpDevice()), 1, 1, false))
                 .given(deviceDao).findDevicesByTenantId(any(), any());
+    }
+
+    private Device tcpDevice(UUID profileId, String sourceHost) {
+        Device device = tcpDevice();
+        device.setDeviceProfileId(new DeviceProfileId(profileId));
+        TcpDeviceTransportConfiguration tc = new TcpDeviceTransportConfiguration();
+        tc.setSourceHost(sourceHost);
+        device.getDeviceData().setTransportConfiguration(tc);
+        return device;
     }
 
     private Device tcpDevice() {

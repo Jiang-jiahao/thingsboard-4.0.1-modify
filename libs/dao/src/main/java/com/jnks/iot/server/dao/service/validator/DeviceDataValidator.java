@@ -127,8 +127,8 @@ public class DeviceDataValidator extends AbstractHasOtaPackageValidator<Device> 
      * {@link TcpWireAuthenticationMode#NONE} 靠 {@code sourceHost} 识别设备，其身份串必须在<strong>租户内</strong>唯一。
      * <p>
      * {@link TcpWireAuthenticationMode#DEFERRED_PAYLOAD_DEVICE_ID} 靠"负载 JSON 里某个键的值"（协议设备号）识别设备，
-     * 而每个档案有各自的监听端口与各自的负载键名，所以协议设备号只需在<strong>同一设备档案内</strong>唯一 ——
-     * 不同档案可以复用同一个键名与同一个值，互不干扰。
+     * 每个档案有各自的监听端口与各自的负载键名，所以 NONE（sourceHost）与负载 JSON 键值都只需在
+     * <strong>同一设备档案内</strong>唯一 —— 不同档案可以复用同一个 sourceHost，互不干扰。
      * <p>
      * 与旧行为一致：仅当范围内存在多台该模式的设备时才强制校验（且不得为空）。
      * <p>
@@ -153,9 +153,8 @@ public class DeviceDataValidator extends AbstractHasOtaPackageValidator<Device> 
                 && wireMode != TcpWireAuthenticationMode.DEFERRED_PAYLOAD_DEVICE_ID) {
             return;
         }
-        // 负载 JSON 模式只需在本档案内唯一；源 IP 模式仍是租户内唯一。
-        boolean scopeToProfile = wireMode == TcpWireAuthenticationMode.DEFERRED_PAYLOAD_DEVICE_ID
-                && device.getDeviceProfileId() != null;
+        // 每个 SERVER 档案有独立监听端口：NONE 与 DEFERRED 都只需在本档案内唯一。
+        boolean scopeToProfile = device.getDeviceProfileId() != null;
         String field = wireMode == TcpWireAuthenticationMode.NONE ? "sourceHost" : "tcpWireAuthPayloadDeviceId";
         String identity = normalizeTcpWireIdentity(wireMode, current);
         UUID selfUuid = device.getId() != null ? device.getId().getId() : null;
@@ -203,7 +202,7 @@ public class DeviceDataValidator extends AbstractHasOtaPackageValidator<Device> 
         if (others.contains(identity)) {
             throw new DataValidationException("Duplicate " + field + " '" + identity + "' "
                     + (scopeToProfile
-                    ? "within the same device profile: in DEFERRED_PAYLOAD_DEVICE_ID mode the identity must be unique per device profile."
+                    ? "within the same device profile: each TCP profile listen port can bind " + field + " to only one device."
                     : "within the tenant: with a shared TCP listen port the identity must be unique per tenant."));
         }
     }
@@ -219,8 +218,8 @@ public class DeviceDataValidator extends AbstractHasOtaPackageValidator<Device> 
     }
 
     /**
-     * UDP 侧与 TCP 同构，见 {@link #validateTcpWireIdentityUniquePerTenant}：
-     * NONE（sourceHost）租户内唯一，DEFERRED_PAYLOAD_DEVICE_ID（负载 JSON 键值）只需在同一设备档案内唯一。
+     * UDP 档案各自监听独立端口，因此 NONE（sourceHost）与 DEFERRED_PAYLOAD_DEVICE_ID（负载 JSON 键值）
+     * 都只需在同一设备档案内唯一；不同 UDP 档案可以复用同一个 sourceHost。
      */
     private void validateUdpWireIdentityUniquePerTenant(TenantId tenantId, Device device) {
         if (device.getDeviceData() == null
@@ -237,8 +236,7 @@ public class DeviceDataValidator extends AbstractHasOtaPackageValidator<Device> 
                 && wireMode != UdpWireAuthenticationMode.DEFERRED_PAYLOAD_DEVICE_ID) {
             return;
         }
-        boolean scopeToProfile = wireMode == UdpWireAuthenticationMode.DEFERRED_PAYLOAD_DEVICE_ID
-                && device.getDeviceProfileId() != null;
+        boolean scopeToProfile = device.getDeviceProfileId() != null;
         String field = wireMode == UdpWireAuthenticationMode.NONE ? "sourceHost" : "udpWireAuthPayloadDeviceId";
         String identity = normalizeUdpWireIdentity(wireMode, current);
         UUID selfUuid = device.getId() != null ? device.getId().getId() : null;
@@ -286,7 +284,7 @@ public class DeviceDataValidator extends AbstractHasOtaPackageValidator<Device> 
         if (others.contains(identity)) {
             throw new DataValidationException("Duplicate " + field + " '" + identity + "' "
                     + (scopeToProfile
-                    ? "within the same device profile: in DEFERRED_PAYLOAD_DEVICE_ID mode the identity must be unique per device profile."
+                    ? "within the same device profile: each UDP profile listen port can bind " + field + " to only one device."
                     : "within the tenant: with a shared UDP listen port the identity must be unique per tenant."));
         }
     }

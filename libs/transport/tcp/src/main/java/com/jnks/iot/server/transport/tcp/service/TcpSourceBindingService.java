@@ -11,6 +11,7 @@ import com.jnks.iot.server.common.data.StringUtils;
 import com.jnks.iot.server.common.data.device.data.DeviceTransportConfiguration;
 import com.jnks.iot.server.common.data.device.data.TcpDeviceTransportConfiguration;
 import com.jnks.iot.server.common.data.device.profile.TcpDeviceProfileTransportConfiguration;
+import com.jnks.iot.server.common.data.device.profile.TcpTransportConnectMode;
 import com.jnks.iot.server.common.data.device.profile.TcpWireAuthenticationMode;
 import com.jnks.iot.server.common.data.id.DeviceId;
 import com.jnks.iot.server.common.transport.DeviceDeletedEvent;
@@ -27,6 +28,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 /**
  * SERVER + 无线上鉴权时的源 IP → 设备映射（仍使用 Core 访问令牌在传输层静默注册会话）。
+ * <p>
+ * 每个 TCP SERVER 档案有独立监听端口，映射按 (profileId, 源 IP) 隔离，不同档案可共用同一个 sourceHost。
  */
 @ConditionalOnExpression("'${transport.api_enabled:true}'=='true' && '${transport.tcp.enabled:true}'=='true'")
 @Service
@@ -35,8 +38,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TcpSourceBindingService {
     private final TcpProtoTransportEntityService protoEntityService;
     private final TransportDeviceProfileCache deviceProfileCache;
-    private final ConcurrentHashMap<String, DeviceId> sourceHostToDeviceId = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<DeviceId, String> deviceIdToNormalizedHost = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, DeviceId> bindingKeyToDeviceId = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<DeviceId, String> deviceIdToBindingKey = new ConcurrentHashMap<>();
     @AfterStartUp(order = AfterStartUp.REGULAR_SERVICE)
     public void loadAll() {
         log.info("Loading TCP source-host bindings for NONE wire auth");
@@ -55,7 +58,7 @@ public class TcpSourceBindingService {
             hasNext = response.getHasNextPage();
             page++;
         } while (hasNext);
-        log.info("TCP source bindings loaded: {} entries", sourceHostToDeviceId.size());
+        log.info("TCP source bindings loaded: {} entries", bindingKeyToDeviceId.size());
     }
     @EventListener(DeviceUpdatedEvent.class)
     public void onDeviceUpdated(DeviceUpdatedEvent event) {
@@ -67,19 +70,23 @@ public class TcpSourceBindingService {
     public void onDeviceDeleted(DeviceDeletedEvent event) {
         remove(event.getDeviceId());
     }
-    public Optional<DeviceId> findDeviceIdForRemoteAddress(SocketAddress remote) {
-        if (!(remote instanceof InetSocketAddress)) {
+    public Optional<DeviceId> findDeviceIdForRemoteAddress(DeviceProfile profile, SocketAddress remote) {
+        if (profile == null || profile.getId() == null || !(remote instanceof InetSocketAddress)) {
             return Optional.empty();
         }
         InetSocketAddress isa = (InetSocketAddress) remote;
-        String key = isa.getAddress().getHostAddress();
-        DeviceId id = sourceHostToDeviceId.get(key);
-        return Optional.ofNullable(id);
+        String key = bindingKey(profile.getId().getId(), isa.getAddress().getHostAddress());
+        return Optional.ofNullable(bindingKeyToDeviceId.get(key));
     }
+
+    private static String bindingKey(UUID profileId, String normalizedHost) {
+        return profileId + "|" + normalizedHost;
+    }
+
     private void remove(DeviceId deviceId) {
-        String host = deviceIdToNormalizedHost.remove(deviceId);
-        if (host != null) {
-            sourceHostToDeviceId.remove(host, deviceId);
+        String key = deviceIdToBindingKey.remove(deviceId);
+        if (key != null) {
+            bindingKeyToDeviceId.remove(key, deviceId);
         }
     }
     private void upsert(Device device) {
@@ -102,7 +109,8 @@ public class TcpSourceBindingService {
             return;
         }
         TcpDeviceProfileTransportConfiguration ptc = (TcpDeviceProfileTransportConfiguration) profile.getProfileData().getTransportConfiguration();
-        if (ptc.getTcpWireAuthenticationMode() != TcpWireAuthenticationMode.NONE) {
+        if (ptc.getTcpTransportConnectMode() != TcpTransportConnectMode.SERVER
+                || ptc.getTcpWireAuthenticationMode() != TcpWireAuthenticationMode.NONE) {
             return;
         }
         String normalized;
@@ -112,10 +120,17 @@ public class TcpSourceBindingService {
             log.warn("[{}] Invalid sourceHost {}", device.getId(), dt.getSourceHost());
             return;
         }
-        DeviceId existing = sourceHostToDeviceId.put(normalized, device.getId());
-        if (existing != null && !existing.equals(device.getId())) {
-            log.warn("Duplicate TCP sourceHost {} for devices {} and {} — last wins", normalized, existing, device.getId());
+        UUID profileUuid = profile.getId() != null ? profile.getId().getId()
+                : (device.getDeviceProfileId() != null ? device.getDeviceProfileId().getId() : null);
+        if (profileUuid == null) {
+            return;
         }
-        deviceIdToNormalizedHost.put(device.getId(), normalized);
+        String key = bindingKey(profileUuid, normalized);
+        DeviceId existing = bindingKeyToDeviceId.put(key, device.getId());
+        if (existing != null && !existing.equals(device.getId())) {
+            log.warn("Duplicate TCP sourceHost {} in profile {} for devices {} and {} — last wins",
+                    normalized, profileUuid, existing, device.getId());
+        }
+        deviceIdToBindingKey.put(device.getId(), key);
     }
 }

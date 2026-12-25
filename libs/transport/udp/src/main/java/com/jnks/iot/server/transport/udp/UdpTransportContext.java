@@ -447,12 +447,12 @@ public class UdpTransportContext extends com.jnks.iot.server.common.transport.Tr
     public boolean startServerWireAuth(ChannelHandlerContext ctx, UdpDeviceSession session, InetSocketAddress remote,
                                        byte[] rawFrame) {
         DeviceProfile bound = session.getDeviceProfile();
-        // 本端口所属档案不是 NONE 鉴权时，绝不走"按源 IP 认领"：源地址绑定只按 IP 索引、不看端口，
-        // 否则同一 IP 发往本档案端口的报文会被别的 NONE 档案设备抢走。
+        // 本端口所属档案不是 NONE 鉴权时，绝不走"按源 IP 认领"；绑定按 (档案, 源 IP) 隔离，
+        // 同一源 IP 发往不同档案端口的报文不会互相抢设备。
         if (bound != null && wireAuthModeOf(bound) != UdpWireAuthenticationMode.NONE) {
             return false;
         }
-        var deviceIdOpt = udpSourceBindingService.findDeviceIdForRemoteAddress(remote);
+        var deviceIdOpt = udpSourceBindingService.findDeviceIdForRemoteAddress(bound, remote);
         if (deviceIdOpt.isEmpty()) {
             return false;
         }

@@ -870,12 +870,12 @@ public class TcpTransportContext extends com.jnks.iot.server.common.transport.Tr
      */
     public boolean startServerWireAuth(ChannelHandlerContext ctx, TcpDeviceSession session) {
         DeviceProfile bound = session.getDeviceProfile();
-        // 本端口所属档案不是 NONE 鉴权时，绝不走"按源 IP 认领"：源地址绑定只按 IP 索引、不看端口，
-        // 否则同一 IP 连到本档案端口的连接会被别的 NONE 档案设备抢走。
+        // 本端口所属档案不是 NONE 鉴权时，绝不走"按源 IP 认领"；绑定按 (档案, 源 IP) 隔离，
+        // 同一源 IP 连到不同 SERVER 档案端口的连接不会互相抢设备。
         if (bound != null && wireAuthModeOf(bound) != TcpWireAuthenticationMode.NONE) {
             return false;
         }
-        var deviceIdOpt = tcpSourceBindingService.findDeviceIdForRemoteAddress(TcpProxyProtocolHandler.resolve(ctx.channel()));
+        var deviceIdOpt = tcpSourceBindingService.findDeviceIdForRemoteAddress(bound, TcpProxyProtocolHandler.resolve(ctx.channel()));
         if (deviceIdOpt.isEmpty()) {
             return false;
         }
