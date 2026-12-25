@@ -214,6 +214,14 @@ export function catalogMethodPlatformKeys(
   if (isMqttCustomRpcBinding(method.bindingType)) {
     return extractHttpTemplateParamKeys(method.mqttRequestTopic, method.mqttResponseTopic, method.mqttPayloadTemplate);
   }
+  if (isCustomPayloadRpcBinding(method.bindingType)) {
+    const raw = method.paramsTemplateJson ?? '';
+    const obj = parseNativeParamsJson(raw) ?? extractEmbeddedJsonObject(raw);
+    if (obj) {
+      return Object.keys(obj);
+    }
+    return extractCustomPayloadPlaceholderKeys(raw);
+  }
   const profile = parseNativeParamsJson(method.paramsTemplateJson ?? '') ?? {};
   return Object.keys(profile);
 }
@@ -324,6 +332,78 @@ export function parseNativeParamsJson(text: string): Record<string, unknown> | n
   } catch {
     return null;
   }
+}
+
+/** 提取帧头/文本前缀后面内嵌的 JSON 对象（如 FFC010000044{"sUUID":"..."}），用于 RPC 面板展示可编辑字段 */
+export function extractEmbeddedJsonObject(text: string | null | undefined): Record<string, unknown> | null {
+  const t = text ?? '';
+  let start = -1;
+  for (let i = 0; i < t.length; i++) {
+    if (t.charAt(i) === '$' && i + 1 < t.length && t.charAt(i + 1) === '{') {
+      const close = t.indexOf('}', i + 2);
+      if (close < 0) {
+        return null;
+      }
+      i = close;
+      continue;
+    }
+    if (t.charAt(i) === '{') {
+      start = i;
+      break;
+    }
+  }
+  if (start < 0) {
+    return null;
+  }
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let end = -1;
+  for (let i = start; i < t.length; i++) {
+    const c = t.charAt(i);
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (c === '\\') {
+        escaped = true;
+      } else if (c === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (c === '"') {
+      inString = true;
+    } else if (c === '{') {
+      depth++;
+    } else if (c === '}') {
+      depth--;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+  }
+  if (end <= start) {
+    return null;
+  }
+  return parseNativeParamsJson(t.substring(start, end + 1));
+}
+
+/** 提取 CUSTOM_PAYLOAD 文本模板里的 ${params.xxx} / ${xxx} 占位符键（忽略自动长度 jsonLength） */
+export function extractCustomPayloadPlaceholderKeys(text: string | null | undefined): string[] {
+  const keys: string[] = [];
+  const re = /\$\{(?:params\.)?([A-Za-z_][A-Za-z0-9_]*)\}/g;
+  let m: RegExpExecArray | null;
+  const t = text ?? '';
+  while ((m = re.exec(t)) !== null) {
+    if (m[1] === 'jsonLength') {
+      continue;
+    }
+    if (!keys.includes(m[1])) {
+      keys.push(m[1]);
+    }
+  }
+  return keys;
 }
 
 export function mergeRpcPlatformValues(

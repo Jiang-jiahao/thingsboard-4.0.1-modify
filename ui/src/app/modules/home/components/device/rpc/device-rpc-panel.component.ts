@@ -76,6 +76,8 @@ import {
   mergeRpcPlatformValues,
 
   parseNativeParamsJson,
+  extractEmbeddedJsonObject,
+  extractCustomPayloadPlaceholderKeys,
 
   protocolTemplateBundleIdFromTcpProfile,
   protocolTemplateBundleIdFromWireProfile,
@@ -804,7 +806,9 @@ export class DeviceRpcPanelComponent implements OnChanges {
 
     } else if (isCustomPayloadRpcBinding(m.bindingType)
       && (m.paramsTemplateJson ?? '').trim()
-      && parseNativeParamsJson(m.paramsTemplateJson ?? '') === null) {
+      && parseNativeParamsJson(m.paramsTemplateJson ?? '') === null
+      && extractEmbeddedJsonObject(m.paramsTemplateJson ?? '') === null
+      && extractCustomPayloadPlaceholderKeys(m.paramsTemplateJson ?? '').length === 0) {
 
       // 自定义负载：默认负载是任意 UTF-8 文本时直接预填原文
       this.nativeParamsJson = (m.paramsTemplateJson ?? '').trim();
@@ -815,7 +819,18 @@ export class DeviceRpcPanelComponent implements OnChanges {
 
     } else {
 
-      const profileDefaults = parseNativeParamsJson(m.paramsTemplateJson ?? '') ?? {};
+      const rawTemplate = m.paramsTemplateJson ?? '';
+      const parsedDefaults = parseNativeParamsJson(rawTemplate);
+      const embeddedDefaults = isCustomPayloadRpcBinding(m.bindingType) && parsedDefaults === null
+        ? extractEmbeddedJsonObject(rawTemplate) : null;
+      const profileDefaults: Record<string, unknown> = parsedDefaults ?? embeddedDefaults ?? {};
+      if (isCustomPayloadRpcBinding(m.bindingType) && parsedDefaults === null) {
+        for (const k of extractCustomPayloadPlaceholderKeys(rawTemplate)) {
+          if (!Object.prototype.hasOwnProperty.call(profileDefaults, k)) {
+            profileDefaults[k] = '';
+          }
+        }
+      }
 
       const editableOnly: Record<string, unknown> = {};
 

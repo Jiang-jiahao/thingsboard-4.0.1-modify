@@ -130,6 +130,56 @@ class DefaultJnksIotCoreDeviceRpcServiceMergeTest {
     }
 
     @Test
+    void customPayloadEmbeddedJsonMergesAndKeepsLength() {
+        String body = "{\"sUUID\":\"acd59e9c191a5371abdc5330e4dece68\"}";
+        DeviceProfileRpcMethod query = method("FFC010000044" + body);
+        query.setId("queryStatus");
+        Device device = deviceWithDefaults(Map.of("queryStatus", Map.of("sUUID", "11111111111111111111111111111111")));
+        String merged = DefaultJnksIotCoreDeviceRpcService.mergeCustomPayloadParams(
+                device, query, "{\"sUUID\":\"22222222222222222222222222222222\"}");
+        assertThat(merged).isEqualTo("FFC010000044{\"sUUID\":\"22222222222222222222222222222222\"}");
+    }
+
+    @Test
+    void customPayloadEmbeddedJsonRecalculatesFrameLength() {
+        String body = "{\"sUUID\":\"acd59e9c191a5371abdc5330e4dece68\",\"iMode\":1,\"iRFState\":3}";
+        DeviceProfileRpcMethod rf = method("FFD010600067" + body);
+        rf.setId("rfReport");
+        String merged = DefaultJnksIotCoreDeviceRpcService.mergeCustomPayloadParams(
+                deviceWithDefaults(null), rf, "{\"iRFState\":12}");
+        String expectedBody = "{\"sUUID\":\"acd59e9c191a5371abdc5330e4dece68\",\"iMode\":1,\"iRFState\":12}";
+        assertThat(merged).isEqualTo("FFD010600068" + expectedBody);
+    }
+
+    @Test
+    void customPayloadEmbeddedJsonSupportsPlaceholdersAndJsonLength() {
+        DeviceProfileRpcMethod mod = method(
+                "FFA0109${params.jsonLength}{\"sUUID\":\"${params.sUUID}\",\"iRFState\":${params.arg}}");
+        mod.setId("mod");
+        String merged = DefaultJnksIotCoreDeviceRpcService.mergeCustomPayloadParams(
+                deviceWithDefaults(null), mod, "{\"sUUID\":\"abc\",\"arg\":3}");
+        assertThat(merged).isEqualTo("FFA010900028{\"sUUID\":\"abc\",\"iRFState\":3}");
+    }
+
+    @Test
+    void customPayloadPlainTextRendersPlaceholders() {
+        DeviceProfileRpcMethod raw = method("CMD-${params.a}-${b}");
+        raw.setId("raw");
+        String merged = DefaultJnksIotCoreDeviceRpcService.mergeCustomPayloadParams(
+                deviceWithDefaults(null), raw, "{\"a\":\"X\",\"b\":2}");
+        assertThat(merged).isEqualTo("CMD-X-2");
+    }
+
+    @Test
+    void customPayloadJsonObjectRendersStringPlaceholders() {
+        DeviceProfileRpcMethod m = method("{\"url\":\"http://${params.host}/api\",\"host\":\"default\"}");
+        m.setId("url");
+        String merged = DefaultJnksIotCoreDeviceRpcService.mergeCustomPayloadParams(
+                deviceWithDefaults(null), m, "{\"host\":\"10.0.0.1\"}");
+        assertThat(merged).isEqualTo("{\"url\":\"http://10.0.0.1/api\",\"host\":\"10.0.0.1\"}");
+    }
+
+    @Test
     void mqttTemplateParamKeysAreCollectedFromTopicsAndPayload() {
         DeviceProfileRpcMethod mqtt = new DeviceProfileRpcMethod();
         mqtt.setId("directedStrike");
