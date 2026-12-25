@@ -495,11 +495,10 @@ services:
      # 对外 18883；MQTT transport 容器内仍是 1883，由 nginx 转发（见 nginx.conf 的 stream 段）
      - "18883:18883"
      - "5683:5683"
-     # TCP 设备接入：对外 1026/1027/1028，网关内部同样转给 transport 的同号端口
-     # （非 root 只能绑 ≥1024 的端口；端口由设备档案声明，见 nginx.conf 的 stream 段）
-     - "1026:1026"
-     - "1027:1027"
-     - "1028:1028"
+     # TCP 设备接入：预先发布 1026-1100 整段端口，网关内部同样转给 transport 的同号端口
+     # （非 root 只能绑 ≥1024 的端口；端口由设备档案声明，见 nginx.conf 的 stream 段）。
+     # 新增档案端口只需改 nginx.conf 并 `nginx -s reload`，不需要再重建本容器。
+     - "1026-1100:1026-1100"
     volumes:
      - ./nginx/config/nginx.conf:/etc/nginx/nginx.conf:ro
      - ./nginx/config:/etc/nginx/tbconf:ro
